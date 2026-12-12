@@ -10,12 +10,15 @@ import {
   DragHandleButton,
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/mantine";
+import { syntaxHighlighter } from "@blocknote/code-block";
 // BlockNote's own styles (mantine UI variant) — required chrome for the
 // editor content, menus, drag handles, table handles, link toolbar…
 import "@blocknote/core/fonts/inter.css";
 import "@blocknote/mantine/style.css";
 import { Toolbar, makeTableBlock } from "./Toolbar";
-import { LoomyAddButton } from "./LoomyAddButton";
+import { LoomyDragHandleMenu } from "./DragHandleMenu";
+import { DebugDrawer } from "./DebugDrawer";
+import type { DebugView } from "./DebugDrawer";
 import { IconPicker } from "./IconPicker";
 import { loomySchema } from "./schema";
 import type { LoomyEditorInstance } from "./schema";
@@ -25,12 +28,15 @@ export interface LoomyEditorProps {
   /** Seed document — Loomy's saved page HTML. Parsed once, on mount. */
   initialHtml?: string;
   /**
-   * Fired on every edit with the exported HTML of the whole document —
-   * the exact string Loomy would autosave. `info.markdown` carries the
-   * Markdown export (and `info.json` the raw block JSON, used by the POC
-   * debug drawer; safe to ignore).
+   * Fired (debounced — see emit below) with the exported HTML of the whole
+   * document — the exact string Loomy would autosave. `info.markdown` carries
+   * the Markdown export. 0.9.3: emission is debounced 300 ms so a keystroke
+   * or a Collapsible toggle never serializes the whole document mid-motion
+   * (that serialization was the "laggy animation" the host reported); the
+   * pending export is FLUSHED before onPublish fires, so publishing always
+   * persists the exact final content.
    */
-  onChange?: (html: string, info: { markdown: string; json?: string }) => void;
+  onChange?: (html: string, info: { markdown: string }) => void;
   readOnly?: boolean;
   /**
    * INTEGRATION ADDITION (0.9.0, additive only): the host app's Publish
@@ -61,6 +67,14 @@ export function LoomyEditor(props: LoomyEditorProps) {
 
   const editor = useCreateBlockNote({
     schema: loomySchema,
+    // 0.9.3 (host bug #7): the official syntax-highlighting extension from
+    // @blocknote/code-block (MPL-2.0, was already in package.json unused).
+    // It wires a bundled Shiki highlighter into every block that declares a
+    // language — our codeBlock spec does (createCodeBlockSpec) — so code
+    // blocks get per-language token colors IN the edit box. Languages the
+    // bundle lacks (go, dart, toml, diff, powershell, dockerfile, matlab,
+    // perl) gracefully stay plain.
+    extensions: [syntaxHighlighter],
     // POC: uploads become data URLs (no backend), like the official
     // file-uploading example minus the server.
     uploadFile: async (file) => await fileToDataUrl(file),
@@ -90,7 +104,6 @@ export function LoomyEditor(props: LoomyEditorProps) {
 
   // ---- autosave chip (demo of Loomy's debounce + chip flow) ----------------
   const [saveState, setSaveState] = useState<"saved" | "saving">("saved");
-  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // ---- publish toast (demo-only fallback, kept for standalone use) --------
   const [toast, setToast] = useState<string | null>(null);
@@ -100,10 +113,10 @@ export function LoomyEditor(props: LoomyEditorProps) {
     setToast("Published");
     toastTimer.current = setTimeout(() => setToast(null), 2000);
   };
-  const onPublish = onPublishProp ?? demoPublish;
+  const onPublishResolved = onPublishProp ?? demoPublish;
 
   // ---- floating "Add icon" picker (replaces the default emoji picker) ------
-  // Opened from the toolbar's + menu AND from the slash menu's Icon item.
+  // Opened from the ⋯ menu's Icon item and from the slash menu's Icon item.
   const [iconPicker, setIconPicker] = useState<{ x: number; y: number } | null>(null);
   const openIconPicker = useCallback(() => {
     let x = window.innerWidth / 2;
@@ -119,60 +132,104 @@ export function LoomyEditor(props: LoomyEditorProps) {
     setIconPicker({ x, y });
   }, [editor]);
 
-  // ---- emit on every change -------------------------------------------------
-  const emit = useCallback(async () => {
-    setSaveState("saving");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => setSaveState("saved"), 400);
+  /* ---- 0.9.3: DEBOUNCED emission + flush on publish -----------------------
+   * 0.9.2 ran the full HTML + Markdown serialization (and a JSON.stringify of
+   * the whole document) on EVERY keystroke/toggle — for a big page that is
+   * easily 10s of ms of main-thread work per change, which is exactly the
+   * "collapsible animation feels very laggy (edit mode)" the host reported
+   * (the readOnly/publish side has no emission and was smooth — untouched).
+   * Now: the export is debounced 300 ms; the JSON export is GONE from the
+   * per-change payload entirely (the debug drawer computes it on demand);
+   * and a pending export is flushed BEFORE onPublish fires, so the host's
+   * "publish" still persists the exact final content (pageIsEmpty checks
+   * on the host side read the flushed body). The chip mirrors the debounce.
+   */
+  const EMIT_DELAY = 300;
+  const emitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const emitPending = useRef(false);
 
+  const emit = useCallback(async () => {
+    emitPending.current = false;
     const html = await editor.blocksToHTMLLossy(editor.document);
-    // 0.9.2: a Markdown converter gap (e.g. after swapping the codeBlock
-    // spec) must never kill the HTML autosave — try/catch keeps the pinned
-    // (html, { markdown }) contract firing on every edit.
+    // A Markdown converter gap must never kill the HTML autosave.
     let markdown = "";
     try {
       markdown = await editor.blocksToMarkdownLossy(editor.document);
     } catch {
       markdown = "";
     }
-    onChange?.(html, {
-      markdown,
-      // Extra (optional) field, used only by the POC debug drawer. The pinned
-      // contract is `(html, { markdown })` — this stays assignable to it.
-      json: JSON.stringify(editor.document, null, 2),
-    });
+    onChange?.(html, { markdown });
+    setSaveState("saved");
   }, [editor, onChange]);
 
-  const handleChange = useCallback(() => {
-    void emit();
+  const scheduleEmit = useCallback(() => {
+    if (readOnly) return;
+    emitPending.current = true;
+    setSaveState("saving");
+    clearTimeout(emitTimer.current);
+    emitTimer.current = setTimeout(() => void emit(), EMIT_DELAY);
+  }, [emit, readOnly]);
+
+  /** Publish path: persist any not-yet-emitted edits BEFORE the host's
+   *  onPublish runs (it may read the saved body, e.g. the empty-page rule). */
+  const flushEmit = useCallback(async () => {
+    clearTimeout(emitTimer.current);
+    if (!emitPending.current) return;
+    await emit();
   }, [emit]);
 
-  // ---- 0.9.2: our side menu (memoized FC identity!) -------------------------
+  const handleChange = useCallback(() => {
+    scheduleEmit();
+  }, [scheduleEmit]);
+
+  const handlePublishClick = useCallback(() => {
+    void (async () => {
+      await flushEmit();
+      onPublishResolved();
+    })();
+  }, [flushEmit, onPublishResolved]);
+
+  // ---- 0.9.2→0.9.3: our side menu (memoized FC identity!) ------------------
   // The FC handed to SideMenuController MUST be stable: an inline arrow would
   // be a NEW component type on every render, unmounting the whole side menu
-  // (and LoomyAddButton's popover state) on every autosave/state tick.
+  // (and the drag-handle menu's state) on every autosave/state tick.
+  // 0.9.3: the separate "+" button is REMOVED (host bug #1) — the drag handle
+  // is the ONLY element in the gutter, sits flush with the block edge (no
+  // more translateX(15px) content overlap), and its click dropdown gained
+  // "Add block above / below" (see LoomyDragHandleMenu).
   const renderSideMenu = useCallback(
     (props: any) => (
       <SideMenu {...props}>
-        <LoomyAddButton editor={editor} />
-        <DragHandleButton {...props} />
+        <DragHandleButton {...props} dragHandleMenu={LoomyDragHandleMenu} />
       </SideMenu>
     ),
-    [editor],
+    [],
   );
 
-  // ---- 0.9.2: smooth toggle-list animation (host-requested) ----------------
-  // BlockNote's toggle frame flips aria-expanded instantly and hides its
-  // .bn-block-group with a plain display:none rule; the Collapsible block
-  // animates 320 ms with the Web Animations API. This gives toggles the same
-  // motion, without touching BlockNote internals:
-  //  • OPENING — BN's own click handler runs untouched; on the next animation
-  //    frame the (now rendered) group animates its height 0 → H.
-  //  • CLOSING — intercepted in the CAPTURE phase (before BN's handler): the
-  //    group animates H → 0 first, THEN a synthetic click lets BN flip its
-  //    state, so aria-expanded + the per-block localStorage flag stay exactly
-  //    what BlockNote expects.
   const rootRef = useRef<HTMLDivElement | null>(null);
+
+  /* ---- 0.9.3: smooth toggle-list animation, one rotation ------------------
+   * BlockNote's toggle frame is plain DOM (no React): its click listener
+   * flips a local flag, stores it in localStorage (toggle-<id>), and sets
+   * aria-expanded; core CSS does the rest —
+   *   .bn-toggle-button[aria-expanded=true]      { transform: rotate(90deg) }
+   *   .bn-toggle-frame:has(>[aria-expanded=false]) .bn-block-group { display:none }
+   * The 0.9.2 close path animated the chevron with WAAPI *and* let the CSS
+   * transition re-run when BN flipped the attribute afterwards → the icon
+   * visibly spun TWICE, finishing before the text collapsed.
+   *
+   * Now ONE synchronized motion per direction:
+   *  • OPEN  — BN's own click runs; the attribute flip rotates the chevron
+   *    via the CSS transition (single rotation) and our bubble handler
+   *    animates the group's height 1px → H in the same 320 ms.
+   *  • CLOSE — intercepted in CAPTURE: we flip the attribute ourselves (CSS
+   *    rotates the chevron exactly once), keep the group visible despite
+   *    the :has(...) display:none rule via an inline override, animate its
+   *    height H → 0, and only THEN re-dispatch the real click so BN's
+   *    internal flag + localStorage flag land on the state the DOM shows.
+   * The publish/readOnly side (PageView) animates <details> independently
+   * and is untouched.
+   */
   useEffect(() => {
     if (readOnly) return;
     const root = rootRef.current;
@@ -200,40 +257,41 @@ export function LoomyEditor(props: LoomyEditorProps) {
       if (!hit || animating.has(hit.btn)) return;
       if (hit.btn.getAttribute("aria-expanded") !== "true") return; // opening — BN handles it
       const h = hit.group.getBoundingClientRect().height;
-      if (h < 2 || typeof hit.group.animate !== "function") return;
+      if (h < 2 || typeof hit.group.animate !== "function") return; // native flip is fine
 
-      // closing: animate ourselves, then let BlockNote flip its state
+      // closing: rotate + collapse together, flip BN's state at the end
       e.preventDefault();
       e.stopImmediatePropagation();
       animating.add(hit.btn);
+      hit.btn.setAttribute("aria-expanded", "false"); // CSS transition rotates ONCE
+      hit.group.style.display = "block"; // override BN's :has display:none while animating
       hit.group.style.overflow = "hidden";
       const anim = hit.group.animate(
-        [{ height: `${Math.round(h)}px` }, { height: "1px" }],
-        { duration: MS, easing: EASE },
-      );
-      const chev = hit.btn.animate(
-        [{ transform: "rotate(90deg)" }, { transform: "rotate(0deg)" }],
+        [{ height: `${Math.round(h)}px` }, { height: "0px" }],
         { duration: MS, easing: EASE },
       );
       const finish = () => {
         hit.group.style.overflow = "";
+        hit.group.style.display = ""; // BN's CSS hide takes over seamlessly
         animating.delete(hit.btn);
         redispatching = true;
-        try { hit.btn.click(); } finally { redispatching = false; }
+        try {
+          hit.btn.click(); // BN flips its flag + localStorage to match the DOM
+        } finally {
+          redispatching = false;
+        }
       };
       anim.onfinish = finish;
-      anim.oncancel = () => {
-        chev.cancel();
-        hit.group.style.overflow = "";
-        animating.delete(hit.btn);
-      };
+      anim.oncancel = finish;
     };
 
     const onBubble = (e: Event) => {
       if (redispatching || reduce) return;
       const hit = frameOf(e.target);
       if (!hit || animating.has(hit.btn)) return;
-      if (hit.btn.getAttribute("aria-expanded") !== "true") return; // still closed
+      // BN's click listener already ran (target phase) — if the toggle is now
+      // open, grow its (freshly rendered) group from 1px to full height.
+      if (hit.btn.getAttribute("aria-expanded") !== "true") return;
       if (typeof hit.group.animate !== "function") return;
       requestAnimationFrame(() => {
         if (hit.btn.getAttribute("aria-expanded") !== "true") return;
@@ -245,11 +303,7 @@ export function LoomyEditor(props: LoomyEditorProps) {
           [{ height: "1px" }, { height: `${Math.round(h)}px` }],
           { duration: MS, easing: EASE },
         );
-        anim.onfinish = () => {
-          hit.group.style.overflow = "";
-          animating.delete(hit.btn);
-        };
-        anim.oncancel = () => {
+        anim.onfinish = anim.oncancel = () => {
           hit.group.style.overflow = "";
           animating.delete(hit.btn);
         };
@@ -264,15 +318,68 @@ export function LoomyEditor(props: LoomyEditorProps) {
     };
   }, [readOnly]);
 
+  /* ---- 0.9.3 (host bug #6): Enter on an EMPTY child exits the toggle -----
+   * Notion-style: typing inside a toggle's indented content, then pressing
+   * Enter twice, drops the cursor back to the normal (left) position — the
+   * first Enter creates a new empty child; the second, on that empty child,
+   * unnests it out of the toggle. Captured BEFORE ProseMirror's keymap so
+   * the default "keep adding empty children" never wins.
+   */
+  useEffect(() => {
+    if (readOnly) return;
+    const root = rootRef.current;
+    if (!root) return;
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.isComposing) return;
+      const view = editor.prosemirrorView;
+      if (!view) return;
+      const { $from, empty } = view.state.selection;
+      if (!empty) return;
+      const textblock = $from.parent;
+      if (!textblock.isTextblock || textblock.content.size !== 0) return;
+      /* Direct child of a toggle? BN 0.57's PM tree nests every block in a
+       * blockContainer, and children collections in blockGroups:
+       *   doc > blockGroup > blockContainer(toggle) > blockGroup > blockContainer(child) > textblock
+       * So: the caret block's nearest blockContainer ancestor must sit in a
+       * blockGroup whose PARENT container's content node is a toggleListItem. */
+      const chain: { type: { name: string }; firstChild?: unknown }[] = [];
+      for (let d = 0; d <= $from.depth; d++) chain.push($from.node(d) as never);
+      let inToggle = false;
+      for (let i = chain.length - 1; i >= 2; i--) {
+        if (chain[i].type.name !== "blockContainer") continue;
+        const group = chain[i - 1];
+        const parentContainer = chain[i - 2];
+        if (!group || group.type.name !== "blockGroup") break;
+        if (!parentContainer || parentContainer.type.name !== "blockContainer") break;
+        const content = parentContainer.firstChild as { type?: { name: string } } | null;
+        inToggle = !!content && content.type?.name === "toggleListItem";
+        break; // only the caret block's own container counts
+      }
+      if (!inToggle) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      editor.unnestBlock();
+    };
+
+    root.addEventListener("keydown", onKey, true);
+    return () => root.removeEventListener("keydown", onKey, true);
+  }, [editor, readOnly]);
+
+  // ---- 0.9.3: debug drawer (host enhancement, ported from the POC) --------
+  const [debugView, setDebugView] = useState<DebugView | null>(null);
+
   return (
     <div className={`loomy-editor${readOnly ? " le-readonly" : ""}`} ref={rootRef}>
       <Toolbar
         editor={editor}
         saveState={saveState}
         readOnly={readOnly}
-        onPublish={onPublish}
+        onPublish={handlePublishClick}
         onCancel={onCancel}
         onOpenIconPicker={openIconPicker}
+        onOpenDebug={setDebugView}
       />
 
       <div className="le-content">
@@ -284,15 +391,16 @@ export function LoomyEditor(props: LoomyEditorProps) {
           editable={!readOnly}
           theme="light"
           onChange={handleChange}
-          // 0.9.2: the side menu is ours (LoomyAddButton + the default drag
-          // handle) — see the SideMenuController below.
+          // 0.9.2: the side menu is ours (just the drag handle now) — see the
+          // SideMenuController below.
           sideMenu={false}
           // Everything else stays at its default (file panel, table handles,
           // link toolbar); the slash menu is swapped for our extended one.
           slashMenu={false}
         >
-          {/* 0.9.2: /table and the toolbar's Table button insert the SAME
-              2×3 empty table (BN's default item is filtered out below). */}
+          {/* 0.9.2→0.9.3: /table and the toolbar's Table button insert the SAME
+              table — 2 rows × 3 columns, empty cells, FIRST ROW IS THE HEADER
+              (headerRows: 1 — the header row that 0.9.2's unification lost). */}
           <SuggestionMenuController
             triggerCharacter="/"
             getItems={async (query) => {
@@ -320,8 +428,8 @@ export function LoomyEditor(props: LoomyEditorProps) {
               return filterSuggestionItems(items, query);
             }}
           />
-          {/* 0.9.2: our side menu — the "+" inserts above/below (LoomyAddButton)
-              next to the stock drag handle (Delete / Colors / table headers). */}
+          {/* 0.9.3: our side menu — the drag handle only; its click dropdown
+              carries Delete / Colors / table headers / Add above / below. */}
           <SideMenuController sideMenu={renderSideMenu} />
         </BlockNoteView>
       </div>
@@ -332,6 +440,14 @@ export function LoomyEditor(props: LoomyEditorProps) {
           x={iconPicker.x}
           y={iconPicker.y}
           onClose={() => setIconPicker(null)}
+        />
+      )}
+
+      {debugView && (
+        <DebugDrawer
+          editor={editor}
+          view={debugView}
+          onClose={() => setDebugView(null)}
         />
       )}
 
@@ -350,11 +466,11 @@ export function LoomyEditor(props: LoomyEditorProps) {
 const msrIcon = (name: string) => <span className="msr le-sm-icon">{name}</span>;
 
 /** "Table" — replaces BN's default item so /table and the toolbar's Table
- *  button insert the SAME 2×3 empty table (host bug report #2: the two paths
- *  used to differ in size, header row and pre-filled column names). */
+ *  button insert the SAME table: 2 rows × 3 columns, empty cells, header row
+ *  (first row) ON by default. */
 const insertTableItem = (editor: LoomyEditorInstance) => ({
   title: "Table",
-  subtext: "2 rows × 3 columns — add more with the handles",
+  subtext: "2 rows × 3 columns with a header row",
   onItemClick: () =>
     insertOrUpdateBlockForSlashMenu(editor, makeTableBlock() as any),
   aliases: ["table", "grid", "matrix", "2x3"],

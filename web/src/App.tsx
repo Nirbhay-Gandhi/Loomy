@@ -26,6 +26,7 @@
 import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { Topbar } from './components/layout/Topbar';
 import { Toasts } from './components/ui/Toasts';
+import { NewAppForm } from './features/pages/NewAppForm';
 import { NewWorkspaceForm } from './features/workspaces/NewWorkspaceForm';
 import { WorkspacesHome } from './features/workspaces/WorkspacesHome';
 import { WorkspaceView } from './features/workspaces/WorkspaceView';
@@ -70,8 +71,10 @@ export default function App() {
       </div>
 
       <Toasts />
-      {/* mounted once, opened from anywhere via the useNewWsForm store */}
+      {/* mounted once, opened from anywhere via their zustand stores */}
       <NewWorkspaceForm />
+      {/* 0.10.0 — the micro-app registration modal (Create menu + App settings) */}
+      <NewAppForm />
     </BrowserRouter>
   );
 }

@@ -58,6 +58,53 @@ export async function createPage(wsId: string, parentId: string | null): Promise
   return { id, page: PAGES[id] };
 }
 
+/**
+ * POST /api/workspaces/:id/pages (ty=app) — create a MICRO-APP page (0.10.0).
+ * The design doc's generate-isolate-register-embed loop, mock edition: the
+ * app itself is an ordinary interactive page deployed on its OWN origin;
+ * Loomy registers only the thin metadata (registry row + page_embeds row
+ * collapsed into one mock object) and embeds the entry URL in a sandboxed
+ * iframe (see AppView — the §4.5 rendering contract is law). Notes never
+ * touch this path, and app pages never get a note body.
+ */
+export async function createAppPage(
+  wsId: string,
+  parentId: string | null,
+  input: { n: string; url: string; desc: string; host: string; store: string },
+): Promise<{ id: string; page: PageInfo }> {
+  await delay(200);
+  let id = newPageId();
+  while (PAGES[id]) id = newPageId();
+  PAGES[id] = {
+    t: input.n, ws: wsId, ty: 'app', body: '', when: todayLabel(), recent: 'just now',
+    app: { url: input.url, desc: input.desc, host: input.host, store: input.store },
+  };
+  const node: TreeNode = { id };
+  const tree = (TREES[wsId] = TREES[wsId] ?? []);
+  if (!parentId || !insertUnder(tree, parentId, node)) tree.push(node);
+  scheduleSave();
+  return { id, page: PAGES[id] };
+}
+
+/**
+ * PATCH /api/pages/:id/app — save a micro-app page's registration (0.10.0).
+ * The app page's "settings": rename (title = registry name) + the thin
+ * embed metadata. Synchronous write like every mock mutation; the tab's
+ * dirty state is the caller's business (useSaveAppSettings).
+ */
+export async function saveAppSettings(
+  pageId: string,
+  input: { n: string; url: string; desc: string; host: string; store: string },
+): Promise<void> {
+  const p = PAGES[pageId];
+  if (!p) return;
+  p.t = input.n;
+  p.app = { url: input.url, desc: input.desc, host: input.host, store: input.store };
+  p.recent = 'just now';
+  scheduleSave();
+  await delay(80);
+}
+
 /** PATCH /api/pages/:id — rename (fires while typing the title).
     The write is synchronous; the delay only fakes latency. */
 export async function renamePage(pageId: string, title: string): Promise<void> {
@@ -87,12 +134,21 @@ export async function savePageBody(pageId: string, html: string): Promise<void> 
    its body has no text. Empty pages are never kept — leaving one
    (navigating away, closing the tab, switching workspace) discards
    it instead of littering the tree with "Untitled" shells. A page
-   with children is never empty: the structure was deliberate. */
+   with children is never empty: the structure was deliberate.
+   0.10.0 — app pages: the "content" of a micro-app page is its embed
+   registration, not a body. A REGISTERED app (entry URL set) is never
+   empty; an unregistered one falls back to the Untitled check. */
 
 /** Is this page an empty shell? Synchronous check against the store. */
 export function pageIsEmpty(pageId: string): boolean {
   const p = PAGES[pageId];
   if (!p) return false;
+  if (p.ty === 'app') {
+    if (p.app?.url) return false;            // registered app = real content
+    if (hasChildren(TREES[p.ws] ?? [], pageId)) return false;
+    const t = p.t.trim();
+    return t === '' || t.toLowerCase() === 'untitled';
+  }
   const title = p.t.trim();
   if (title !== '' && title.toLowerCase() !== 'untitled') return false; // real title
   if (htmlToText(p.body ?? '')) return false;                           // real body

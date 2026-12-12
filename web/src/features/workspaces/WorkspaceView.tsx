@@ -65,7 +65,13 @@ export function WorkspaceView({ wsId }: Props) {
      then on every wsId/pageId change — so it also self-heals while
      the user is on an already-open view. */
   useEffect(() => {
-    if (!wsQ.isSuccess) return; // never judge before the data arrives
+    /* never judge before the data arrives — and never judge while a
+       refetch is in flight: an invalidated query still serves the OLD
+       cached snapshot until the fresh one lands, and redirecting on that
+       stale copy is exactly the "created a workspace and got bounced
+       back home" race (fixed in useCreateWorkspace by seeding the
+       cache; this guard holds the door for every other path). */
+    if (!wsQ.isSuccess || wsQ.isFetching) return;
     if (!workspaces?.[wsId]) {
       toast('That workspace link is no longer valid — back to the workspaces home', 'link_off');
       navigate('/workspaces', { replace: true });
@@ -76,7 +82,7 @@ export function WorkspaceView({ wsId }: Props) {
       toast(`That page lives in “${workspaces?.[PAGES[pageId].ws]?.n ?? 'another workspace'}” — moved you there`, 'move_item');
       navigate(`/w/${PAGES[pageId].ws}/${pageId}`, { replace: true });
     }
-  }, [wsQ.isSuccess, workspaces, wsId, pageId, navigate]);
+  }, [wsQ.isSuccess, wsQ.isFetching, workspaces, wsId, pageId, navigate]);
 
   /* ---- the "no empty pages" rule (user rule, kept forever) ----
      When the URL moves OFF a page that never got a title or any

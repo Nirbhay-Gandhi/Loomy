@@ -1,15 +1,20 @@
 /* ============================================================
    CreateMenu.tsx — the Create split-button dropdown.
-   "Page" is REAL and CONTEXT-AWARE: it creates an empty note page
+   "Page" and "App" are REAL and CONTEXT-AWARE: they create
    UNDER THE PAGE YOU'RE VIEWING (the page in the URL) and
-   navigates to /w/:wsId/:newPageId, which opens it as a tab in
-   edit mode. On the workspace home (no page open) the new page
-   lands at the workspace's top level, like the prototype's
-   createNew(). "Workspace" opens the new-workspace modal; App
-   creation stays a stub for the micro-app iteration.
+   navigate to the result, which opens as a tab. On the workspace
+   home (no page open) the new page lands at the workspace's top
+   level, like the prototype's createNew(). "Workspace" opens the
+   new-workspace modal.
+
+   0.10.0 — "App" is real: it opens the New micro-app modal (thin
+   registry per design doc §3.5: name, entry URL, hosting, storage
+   + the Appendix B generation prompt helper). The app page opens
+   in VIEW mode — its iframe is born registered.
    ============================================================ */
 import { toast } from '../../lib/toast';
 import { useCreateNotePage } from '../../features/pages/queries';
+import { useAppForm } from '../../features/pages/appFormStore';
 import { useWorkspaces } from '../../features/workspaces/queries';
 import { useNewWsForm } from '../../features/workspaces/newWsStore';
 import { PAGES } from '../../lib/mockData';
@@ -27,6 +32,7 @@ export function CreateMenu({ wsId, pageId, onDone }: Props) {
   const { data: workspaces } = useWorkspaces();
   const create = useCreateNotePage();
   const openNewWs = useNewWsForm((s) => s.openNewWsForm);
+  const openNewApp = useAppForm((s) => s.openNewApp);
   const wsName = wsId ? workspaces?.[wsId]?.n ?? null : null;
   const inWs = wsId !== null;
   /* where the new page will land: under the open page, or top level */
@@ -36,7 +42,11 @@ export function CreateMenu({ wsId, pageId, onDone }: Props) {
       ? `“${parentTitle}”`
       : `${wsName} — top level`
     : 'a workspace';
-  const stub = (what: string) => toast(`${what} — next iteration`, 'schedule');
+
+  /* no workspace open? Both create flows need one (prototype: createNew()
+     refuses too) — toast and leave the dropdown open so the user can hop
+     to Workspaces right away. */
+  const needWs = () => toast('Open a workspace first — pick one under Workspaces', 'info');
 
   return (
     <>
@@ -45,11 +55,7 @@ export function CreateMenu({ wsId, pageId, onDone }: Props) {
       <button
         className="dd-item"
         onClick={() => {
-          if (!wsId) {
-            /* prototype: createNew() refuses when no workspace is open */
-            toast('Open a workspace first — pick one under Workspaces', 'info');
-            return;
-          }
+          if (!wsId) { needWs(); return; }
           onDone();
           /* child of the open page — parentId null = workspace top level */
           create.mutate({ wsId, parentId: pageId });
@@ -62,11 +68,19 @@ export function CreateMenu({ wsId, pageId, onDone }: Props) {
         </div>
       </button>
 
-      <button className="dd-item" onClick={() => { stub('App creation'); onDone(); }}>
+      <button
+        className="dd-item"
+        onClick={() => {
+          if (!wsId) { needWs(); return; }
+          onDone();
+          /* 0.10.0 — the registration modal creates the app page itself */
+          openNewApp(wsId, pageId);
+        }}
+      >
         <span className="msr" style={{ color: 'var(--link)' }}>widgets</span>
         <div style={{ minWidth: 0, flex: 1 }}>
           <span>App</span>
-          <small>Micro-app work area under {where}</small>
+          <small>Micro-app under {where} · runs sandboxed in a tab</small>
         </div>
       </button>
 

@@ -10,10 +10,11 @@
    ============================================================ */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { createPage, deletePageIfEmpty } from '../../lib/mockApi';
+import { createAppPage, createPage, deletePageIfEmpty, saveAppSettings } from '../../lib/mockApi';
 import { PAGES } from '../../lib/mockData';
 import { queryClient } from '../../lib/queryClient';
 import { toast } from '../../lib/toast';
+import { useAppForm } from './appFormStore';
 import { useTabs } from '../tabs/store';
 
 export function useCreateNotePage() {
@@ -51,4 +52,54 @@ export async function discardPageIfEmpty(pageId: string): Promise<boolean> {
   queryClient.invalidateQueries({ queryKey: ['workspaces'] });
   toast('Empty page discarded — no title or content, so it was not kept', 'undo');
   return true;
+}
+
+/* ---------- micro-app pages (0.10.0) ----------
+   Same shape as useCreateNotePage, with two deliberate differences:
+     • the tab opens in VIEW mode — an app page is born finished
+       (the modal IS its creation step); there is no BlockNote
+       session for apps, so `editing` must stay false;
+     • the page lands under ctx.parentId with a real title and a
+       REGISTERED embed URL, so the "no empty pages" rule can never
+       eat it (see pageIsEmpty's app branch). */
+export function useCreateAppPage() {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+
+  return useMutation({
+    mutationFn: (vars: {
+      wsId: string;
+      parentId: string | null;
+      n: string; url: string; desc: string; host: string; store: string;
+    }) => createAppPage(vars.wsId, vars.parentId, vars),
+    onSuccess: ({ id }, vars) => {
+      useTabs.getState().ensureOpen(id, vars.wsId); // view mode, clean dot
+      qc.invalidateQueries({ queryKey: ['tree', vars.wsId] });
+      qc.invalidateQueries({ queryKey: ['workspaces'] });
+      useAppForm.getState().close();
+      navigate(`/w/${vars.wsId}/${id}`);
+      toast('Micro-app registered — running sandboxed in its own origin', 'widgets');
+    },
+  });
+}
+
+/** PATCH an existing micro-app page's registration (the "App settings"
+    modal in edit mode): title (= registry name) + embed metadata. The
+    tab's dirty flag stays untouched — settings save in one shot and the
+    iframe simply re-mounts with the fresh URL. */
+export function useSaveAppSettings() {
+  const qc = useQueryClient();
+
+  return useMutation({
+    mutationFn: (vars: {
+      pageId: string; wsId: string;
+      n: string; url: string; desc: string; host: string; store: string;
+    }) => saveAppSettings(vars.pageId, vars),
+    onSuccess: (_void, vars) => {
+      qc.invalidateQueries({ queryKey: ['tree', vars.wsId] }); // re-renders headline + tree (title may have changed)
+      qc.invalidateQueries({ queryKey: ['workspaces'] });
+      useAppForm.getState().close();
+      toast('App settings saved', 'check_circle');
+    },
+  });
 }

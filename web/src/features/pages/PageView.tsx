@@ -20,8 +20,9 @@
      discards the page when nothing was ever typed — the
      "no empty pages" rule).
 
-   Micro-app pages (ty 'app') keep a placeholder until the
-   micro-app iteration ships their sandboxed runtime.
+   Micro-app pages (ty 'app') render the registered entry URL in a
+   sandboxed iframe via AppView (0.10.0) — the design doc §4.5
+   contract; their "edit" is the registration modal, not BlockNote.
    ============================================================ */
 import { Fragment, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -32,6 +33,8 @@ import { toast } from '../../lib/toast';
 import type { TreeNode, Workspace } from '../../types';
 import { useTabs } from '../tabs/store';
 import { discardPageIfEmpty } from './queries';
+import { AppView } from './AppView';
+import { useAppForm } from './appFormStore';
 import { LoomyEditor } from '../../loomy-editor';
 
 interface Props {
@@ -222,10 +225,33 @@ function decorateBody(html: string): string {
 
   /* 6 — BN tables → .le-tbl-scroll clipper (0.9.2): max page width, wider
      tables scroll horizontally, exported colgroup px widths honored.
-     Legacy .dtable markup is authored full-width and stays unwrapped. */
+     Legacy .dtable markup is authored full-width and stays unwrapped.
+     0.9.3 (host bug #4 — publish shrinks wide tables): the EDITOR floors
+     every column at its 120px cellMinWidth, so a table with added columns
+     overflows and scrolls in edit mode — but BN's export only carries <col>
+     widths for columns the user RESIZED, so un-resized wide tables collapsed
+     back to the page width on publish. Now the decoration mirrors the
+     editor: a colgroup is created if missing and every style-less col gets
+     width:120px (auto layout — content can still widen a column, exactly
+     like the editor's min-width). Tables the user DID resize keep their
+     exact px widths via the .le-tbl-fixed class (table-layout: fixed). */
   root.querySelectorAll('table').forEach((tbl) => {
     if (tbl.classList.contains('dtable')) return;
     if (tbl.parentElement?.classList.contains('le-tbl-scroll')) return;
+    let colgroup = tbl.querySelector('colgroup');
+    const hasExplicit =
+      !!colgroup &&
+      Array.from(colgroup.children).some((c) => !!(c as HTMLElement).style?.width);
+    if (hasExplicit) tbl.classList.add('le-tbl-fixed');
+    if (!colgroup) {
+      colgroup = doc.createElement('colgroup');
+      const colCount = tbl.querySelector('tr')?.children.length ?? 0;
+      for (let i = 0; i < colCount; i++) colgroup.append(doc.createElement('col'));
+      tbl.prepend(colgroup);
+    }
+    colgroup.querySelectorAll('col').forEach((c) => {
+      if (!(c as HTMLElement).style.width) (c as HTMLElement).style.width = '120px';
+    });
     const wrap = doc.createElement('div');
     wrap.className = 'le-tbl-scroll';
     tbl.replaceWith(wrap);
@@ -248,6 +274,7 @@ export function PageView({ ws, wsId, pageId, tree }: Props) {
   const setDirty = useTabs((s) => s.setDirty);
   const setSaved = useTabs((s) => s.setSaved);
   const editing = tab?.editing ?? false;
+  const openAppSettings = useAppForm((s) => s.openAppSettings);
 
   const titleRef = useRef<HTMLHeadingElement>(null);
   const treeTimer = useRef<number | undefined>(undefined);
@@ -541,11 +568,12 @@ export function PageView({ ws, wsId, pageId, tree }: Props) {
       )}
       <div className="head-meta">
         <span className="head-by">
-          <b>Created by You</b> on {p.when}{isNote ? ` · ${mins} min read` : ''}
+          <b>Created by You</b> on {p.when}
+          {isNote ? ` · ${mins} min read` : ' · Micro-app'}
         </span>
         {!editing && (
           <div className="head-acts">
-            {isNote && (
+            {isNote ? (
               <button
                 className="act-btn primary"
                 onClick={() => {
@@ -558,6 +586,15 @@ export function PageView({ ws, wsId, pageId, tree }: Props) {
                 }}
               >
                 <span className="msr">edit</span>Edit
+              </button>
+            ) : (
+              /* 0.10.0 — app pages don't edit in BlockNote; their "edit" is
+                 the registration modal (name / entry URL / hosting / storage) */
+              <button
+                className="act-btn primary"
+                onClick={() => openAppSettings(pageId)}
+              >
+                <span className="msr">settings</span>App settings
               </button>
             )}
             <button
@@ -601,21 +638,17 @@ export function PageView({ ws, wsId, pageId, tree }: Props) {
     </p>
   );
 
-  /* ---------- micro-app pages: unchanged placeholder ---------- */
+  /* ---------- micro-app pages: the embed view (0.10.0) ----------
+     Same shell as a note (crumbs + headline), but the body is the
+     registered app: a sandboxed iframe on its own origin, per the
+     design doc §4.5 contract (AppView). Never enters BlockNote edit
+     mode — the registration modal is the app page's "editor". */
   if (!isNote) {
     return (
-      <div className="doc">
+      <div className="doc app-doc">
         {crumbs}
         {headline}
-        <div className="callout info">
-          <span className="msr ci">widgets</span>
-          <div>
-            <b>Micro-app page.</b> The app runtime — sandboxed iframe on its own origin, with its
-            own storage container — arrives in the micro-app iteration. The shell around it (URL,
-            tab, breadcrumb, title) is already the real thing:{' '}
-            <code>/w/{wsId}/{pageId}</code>.
-          </div>
-        </div>
+        <AppView pageId={pageId} page={p} />
       </div>
     );
   }

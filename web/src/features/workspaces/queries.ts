@@ -6,7 +6,7 @@
    ============================================================ */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import type { WsColor } from '../../types';
+import type { WorkspacesMap, WsColor } from '../../types';
 import { createWorkspace, fetchWorkspaces, fetchWorkspaceTree } from '../../lib/mockApi';
 import { toast } from '../../lib/toast';
 import { useNewWsForm } from './newWsStore';
@@ -40,10 +40,18 @@ export function useCreateWorkspace() {
   return useMutation({
     mutationFn: (vars: { n: string; ic: string; c: WsColor; grp: string; desc: string }) =>
       createWorkspace(vars),
-    onSuccess: ({ id }, vars) => {
-      qc.invalidateQueries({ queryKey: ['workspaces'] });
+    onSuccess: ({ id, ws }, vars) => {
+      /* Write the fresh workspace into the cache BEFORE navigating.
+         invalidateQueries alone leaves a race window: the refetch takes
+         ~250 ms, WorkspaceView mounts immediately, its reconciliation
+         guard reads the OLD cached list (without the new workspace) and
+         bounces the user back to /workspaces with a false "invalid link"
+         toast. Seeding the cache closes the window; the invalidate below
+         then just re-syncs in the background. */
+      qc.setQueryData<WorkspacesMap>(['workspaces'], (old) => ({ ...(old ?? {}), [id]: ws }));
       useNewWsForm.getState().close();
       navigate(`/w/${id}`);
+      void qc.invalidateQueries({ queryKey: ['workspaces'] });
       toast(`Workspace “${vars.n}” created — use Create to add your first page or app`, 'check_circle');
     },
   });

@@ -355,9 +355,11 @@
    it is being edited or read: bg-sub header with a rule, bottom-only row
    separators, no outer border. 0.9.2 fix (host bugs #3/#5): the table NO
    LONGER stretches to 100% — decorateBody wraps it in .le-tbl-scroll (max
-   page width, horizontal scroll for wider tables) and the exported
-   <colgroup> px widths are honored with a fixed layout, so the column
-   structure the user resized in the editor is exactly what renders.
+   page width, horizontal scroll for wider tables) and user-resized tables
+   (le-tbl-fixed) honor their exported <colgroup> px widths 1:1.
+   0.9.3 (host bug #4): un-resized tables keep the editor's 120px-per-column
+   floor too — decorateBody injects it into the colgroup, so a table with
+   added columns renders/scrolls on publish EXACTLY as in edit mode.
    Legacy prototype tables (.dtable, authored in mock data) keep their own
    rules and stay unwrapped. ---- */
 .doc-body .le-tbl-scroll {
@@ -365,16 +367,22 @@
   margin: 0 0 12px;
 }
 .doc-body table:not(.dtable) {
-  width: auto;
-  min-width: min(100%, 360px); /* floor for empty tables — 3×120px, like the editor */
+  /* 0.9.3: same layout engine as the EDITOR (BN core: table-layout:fixed;
+     width:100%) — in fixed layout the table width is max(100%, sum of
+     colgroup widths), so the injected 120px/user-resized px columns make a
+     wide table OVERFLOW and scroll in .le-tbl-scroll exactly like edit
+     mode, while a narrow table still fills the page. (The old width:auto
+     + auto layout treated col widths as hints → publish collapsed wide
+     tables — host bug #4.) */
+  table-layout: fixed;
+  width: 100%;
   border-collapse: collapse; background: #fff;
   font-size: 14px; margin: 0;
 }
-/* exact px colgroup (user-resized tables): fixed layout honors it 1:1 */
-.doc-body table:not(.dtable):has(colgroup col[style]) {
-  table-layout: fixed;
-  min-width: 0;
-}
+/* 0.9.3: user-resized tables are MARKED .le-tbl-fixed by decorateBody —
+   same fixed layout as above (kept as an explicit marker; uniform since
+   every BN table now carries a colgroup). */
+.doc-body table:not(.dtable).le-tbl-fixed { table-layout: fixed; }
 .doc-body table:not(.dtable) th {
   background: var(--bg-sub); font-size: 13px; font-weight: 700; color: var(--text-2);
   letter-spacing: .02em; padding: 8px 12px; border-bottom: 1px solid var(--border); text-align: left;
@@ -382,6 +390,9 @@
 .doc-body table:not(.dtable) td {
   padding: 9px 12px; border-bottom: 1px solid var(--border-soft); color: #34456c; background: #fff;
 }
+/* 0.9.3 (host bug #3): column borders on the publish side too */
+.doc-body table:not(.dtable) th:not(:first-child),
+.doc-body table:not(.dtable) td:not(:first-child) { border-left: 1px solid var(--border-soft); }
 .doc-body table:not(.dtable) tr:last-child td { border-bottom: 1px solid var(--border) }
 .doc-body table:not(.dtable) tbody tr:hover td { background: var(--hover) }
 .doc-body table:not(.dtable) td p, .doc-body table:not(.dtable) th p { margin: 0 }
@@ -480,3 +491,78 @@
 .doc-body .le-tabs-body[data-active="5"] .le-tab-pane:not(:nth-child(6)) { display: none }
 .doc-body .le-tabs-body[data-active="6"] .le-tab-pane:not(:nth-child(7)) { display: none }
 .doc-body .le-tabs-body[data-active="7"] .le-tab-pane:not(:nth-child(8)) { display: none }
+
+/* ============================================================
+   Micro-app pages — the embed panel (0.10.0)
+   .doc.app-doc is a flex column that fills the scroll area, so the
+   registered app's iframe gets "full" height (design doc §4.5) with
+   the page shell (crumbs + headline) above it.
+   ============================================================ */
+/* height:100% (NOT just min-height — a min-height flex container hands its
+   children only the CONTENT height; the stretched box just grows empty space
+   below, leaving the iframe at its 150px default) so the embed fills exactly
+   the scroll viewport: the §4.5 "full" height mode. A very long wrapped title
+   can still overflow into normal page scroll. */
+.doc.app-doc { display: flex; flex-direction: column; height: 100%; min-height: 100%; padding-bottom: 24px }
+.doc.app-doc .doc-headline { margin-bottom: 16px }
+
+.app-embed {
+  flex: 1; min-height: 420px; display: flex; flex-direction: column;
+  border: 1px solid var(--border); border-radius: var(--r-l);
+  overflow: hidden; background: var(--bg); box-shadow: 0 1px 3px rgba(9, 30, 66, .08);
+}
+
+/* header strip: hosting + description + storage chip + open-in-new */
+.app-embed-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px; border-bottom: 1px solid var(--border-soft);
+  background: var(--bg-sub); flex-shrink: 0;
+}
+.app-embed-head > .msr { color: var(--link); font-size: 17px }
+.app-embed-head .aeh-mid { flex: 1; min-width: 0 }
+.app-embed-head .aeh-mid b { display: block; font-size: 12.5px }
+.app-embed-head .aeh-mid small {
+  display: block; font-size: 11px; color: var(--text-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ae-chip {
+  display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
+  font-size: 11px; font-weight: 600; color: var(--text-2);
+  background: #fff; border: 1px solid var(--border);
+  padding: 3px 9px; border-radius: 999px;
+}
+.ae-chip .msr { font-size: 12px }
+.ae-open {
+  display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
+  font-size: 12px; font-weight: 600; color: var(--link);
+  padding: 4px 9px; border-radius: var(--r-m); cursor: pointer;
+}
+.ae-open:hover { background: var(--blue-bg) }
+
+/* the frame: flex:1 so the iframe's 100% height resolves (§4.5 full mode) */
+.app-frame { flex: 1; position: relative; background: #fff }
+.app-frame iframe { display: block }
+
+/* loading veil — lifts on iframe onLoad; after 12 s it turns into the
+   "still loading" hint (cross-origin frames can't report errors) */
+.app-load {
+  position: absolute; inset: 0; z-index: 2;
+  font-size: 13px; color: var(--text-2);
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  background: rgba(255, 255, 255, .94);
+}
+.app-load .ws-boot-spin { font-size: 22px; color: var(--link) }
+.al-slow { text-align: center; max-width: 380px; display: grid; gap: 8px; justify-items: center }
+.al-slow b { font-size: 13.5px; color: var(--text) }
+.al-slow small { font-size: 12px; color: var(--text-3); line-height: 1.55 }
+.al-slow .btn-sub { margin-top: 4px }
+
+/* unregistered app page — empty state */
+.app-embed.app-empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; text-align: center; padding: 40px 28px;
+  border-style: dashed; background: var(--bg-sub); box-shadow: none; min-height: 300px;
+}
+.app-empty .ae-ic { font-size: 34px; color: var(--link); opacity: .75 }
+.app-empty b { font-size: 15px }
+.app-empty p { max-width: 420px; font-size: 13px; color: var(--text-3); line-height: 1.6; margin: 0 }

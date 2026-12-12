@@ -3,6 +3,7 @@ import type { BlockNoteEditor } from "@blocknote/core";
 import { insertOrUpdateBlockForSlashMenu } from "@blocknote/core";
 import { useEditorState } from "@blocknote/react";
 import type { LoomyEditorInstance } from "./schema";
+import type { DebugView } from "./DebugDrawer";
 import { SearchControl } from "./SearchControl";
 
 /* ------------------------------------------------------------------ *
@@ -54,13 +55,15 @@ const hexOf = (palette: readonly { name: string; hex: string }[], name: string) 
   palette.find((c) => c.name === name)?.hex;
 
 /** Toolbar dropdown panels. Background color lives INSIDE the color panel
- *  (two sections), so there is no separate "bg" trigger anymore. */
-type MenuKind = "type" | "color" | "more" | "plus" | "link" | "help";
+ *  (two sections), so there is no separate "bg" trigger anymore.
+ *  0.9.3: "plus" is gone — the button is now the DEBUG drawer trigger
+ *  (host enhancement: Exported HTML / Markdown / JSON). */
+type MenuKind = "type" | "color" | "more" | "debug" | "link" | "help";
 const MENU_WIDTH: Record<MenuKind, number> = {
   type: 210,
   color: 248,
   more: 230,
-  plus: 200, // 0.9.2: empty for now (items moved to "more formatting")
+  debug: 230,
   link: 330,
   help: 330,
 };
@@ -88,18 +91,21 @@ function ancestorTypes(editor: BlockNoteEditor<any, any, any>, blockId: string):
 }
 
 /**
- * 0.9.2 (host bug report #2): the toolbar's Table button used to insert a
- * 2×2 table WITH a header row and pre-filled "Column 1/2" cells, while the
- * slash menu's /table inserted BlockNote's own default — 2 rows × 3 columns,
- * no header, empty cells. ONE shape for both paths now (this exact function
- * is also used by the /table item in LoomyEditor.tsx, which replaces BN's
- * default item): 2×3, empty cells, no header row, nothing pre-filled.
+ * 0.9.2 → 0.9.3 (host bug #3): ONE shape for both insert paths (this exact
+ * function is also used by the /table item in LoomyEditor.tsx, which
+ * replaces BN's default item): 2 rows × 3 columns, empty cells — and the
+ * HEADER ROW IS BACK (headerRows: 1). The 0.9.2 unification had dropped it,
+ * which the host reported as a regression; both /table and the toolbar
+ * button again render the first row as a proper header. Column borders are
+ * drawn in loomy-editor.css, and column widths are preserved end-to-end
+ * (see PageView.decorateBody).
  */
 export function makeTableBlock() {
   return {
     type: "table" as const,
     content: {
       type: "tableContent" as const,
+      headerRows: 1 as const,
       rows: Array.from({ length: 2 }, () => ({
         cells: Array.from({ length: 3 }, () => " " as const),
       })),
@@ -118,6 +124,9 @@ export interface ToolbarProps {
   onCancel?: () => void;
   /** Opens the floating "Add icon" picker (owned by LoomyEditor). */
   onOpenIconPicker: () => void;
+  /** 0.9.3 host-requested enhancement: opens the debug drawer on the given
+   *  view — Exported HTML / Markdown (with import) / JSON. */
+  onOpenDebug: (view: DebugView) => void;
 }
 
 /**
@@ -130,14 +139,14 @@ export interface ToolbarProps {
  * ONE shared hover label for the whole bar; the dropdown panels render at
  * the wrapper level (never clipped by the horizontally scrollable row).
  */
-export function Toolbar({ editor, saveState, readOnly, onPublish, onCancel, onOpenIconPicker }: ToolbarProps) {
+export function Toolbar({ editor, saveState, readOnly, onPublish, onCancel, onOpenIconPicker, onOpenDebug }: ToolbarProps) {
   const [menu, setMenu] = useState<MenuKind | null>(null);
   const [menuLeft, setMenuLeft] = useState(0);
   const [tip, setTip] = useState<{ text: string; left: number; top: number } | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const imgInputRef = useRef<HTMLInputElement>(null);
   const triggerRefs = useRef<Record<MenuKind, HTMLButtonElement | null>>({
-    type: null, color: null, more: null, plus: null, link: null, help: null,
+    type: null, color: null, more: null, debug: null, link: null, help: null,
   });
 
   // ---- horizontal-scroll affordance ----------------------------------------
@@ -660,21 +669,10 @@ export function Toolbar({ editor, saveState, readOnly, onPublish, onCancel, onOp
 
         {/* 8 — more formatting + add-on blocks */}
         {iconBtn("more", "More formatting", "more_horiz")}
-        {/* 0.9.2: + keeps its dropdown affordance (chevron beside the icon)
-            but the panel itself is empty until the host defines its items —
-            the old inserts moved into "more formatting" above. */}
-        <button
-          ref={(el) => { triggerRefs.current.plus = el; }}
-          type="button"
-          className={`le-tbtn le-plus-trigger${menu === "plus" ? " on" : ""}`}
-          data-tip="Insert"
-          disabled={readOnly}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => toggleMenu("plus")}
-        >
-          <span className="msr">add</span>
-          <span className="msr le-plus-caret">expand_more</span>
-        </button>
+        {/* 0.9.3: the + trigger (whose empty panel made its chevron flicker —
+            host bug #2) is REPLACED by the debug-drawer trigger ported from
+            the standalone POC: Exported HTML / Markdown / JSON. */}
+        {iconBtn("debug", "Debug & export", "bug_report")}
 
         <div className="le-tsep" />
 
@@ -818,13 +816,14 @@ export function Toolbar({ editor, saveState, readOnly, onPublish, onCancel, onOp
         </div>
       )}
 
-      {/* 0.9.2: the + dropdown is intentionally EMPTY — its old block inserts
-          moved to "more formatting" (⋯). Reserved for the features the host
-          will define next; the chevron on the + button keeps it discoverable
-          as a dropdown. */}
-      {menu === "plus" && (
-        <div className="le-panel list le-panel-empty" style={{ left: menuLeft }} contentEditable={false}>
-          <span className="le-empty-hint">More insert options coming soon</span>
+      {/* 0.9.3: the debug drawer (host enhancement, from the standalone POC)
+          — Exported HTML / Markdown open the right-side window with copy &
+          export (Markdown also imports); JSON shows the block document. */}
+      {menu === "debug" && (
+        <div className="le-panel list" style={{ left: menuLeft }} contentEditable={false}>
+          {ddItem("dbg-html", "Exported HTML", <span className="msr le-dd-ico">code</span>, () => onOpenDebug("html"), { hint: "side panel" })}
+          {ddItem("dbg-md", "Markdown", <span className="msr le-dd-ico">description</span>, () => onOpenDebug("markdown"), { hint: "export + import" })}
+          {ddItem("dbg-json", "JSON", <span className="msr le-dd-ico">data_object</span>, () => onOpenDebug("json"), { hint: "blocks" })}
         </div>
       )}
 
@@ -886,14 +885,16 @@ export function Toolbar({ editor, saveState, readOnly, onPublish, onCancel, onOp
             <div className="le-help-h">Editing</div>
             <div className="le-help-row"><span>Block menu</span><kbd>/</kbd></div>
             <div className="le-help-row"><span>Emoji</span><kbd>:</kbd></div>
-            <div className="le-help-row"><span>New block below</span><span>side menu <span className="msr le-help-ico">add</span></span></div>
+            <div className="le-help-row"><span>Add block above/below</span><span>drag menu <span className="msr le-help-ico">more_vert</span></span></div>
             <div className="le-help-row"><span>Indent / outdent</span><span><kbd>Tab</kbd> <kbd>⇧ Tab</kbd></span></div>
             <div className="le-help-row"><span>Search page</span><span>toolbar <span className="msr le-help-ico">search</span></span></div>
+            <div className="le-help-row"><span>Exit toggle content</span><span><kbd>Enter</kbd> ×2 on empty line</span></div>
             <div className="le-help-note">
               <span className="msr">tips_and_updates</span>
               The fixed toolbar, the <b>/ slash menu</b> and the <b>⋯ menu</b> insert
               the same blocks — <b>Icon</b> drops a small inline symbol into the text,
-              and a block's <b>+</b> (side menu) adds an empty block above or below.
+              and the <b>drag-handle menu</b> beside a block adds an empty block
+              above or below (plus delete, colors, table headers).
             </div>
           </div>
         </div>
