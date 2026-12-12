@@ -1,0 +1,67 @@
+/* ============================================================
+   home.css — view frame + Workspaces homepage
+   (hero, search, grouped workspace cards, "new" card).
+   Copied 1:1 from the prototype.
+   ============================================================ */
+
+/* ---------- view frame: only one .view is shown (.on) ---------- */
+.frame { flex: 1; min-height: 0; display: flex; flex-direction: column }
+.views { flex: 1; min-height: 0; display: flex }
+.view { display: none; flex: 1; min-width: 0; min-height: 0 }
+.view.on { display: flex }
+
+/* ---------- workspaces home ---------- */
+.home { flex-direction: column; overflow-y: auto }
+.home-in { max-width: none; width: 100%; padding: 34px 32px 90px }
+
+.home-head { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap }
+.home-head h1 { font-size: 24px; font-weight: 700; letter-spacing: -.01em }
+.hh-sub { color: var(--text-2); font-size: 13px; margin-top: 5px }
+.home-head .v-head-r { margin-left: auto; display: flex; gap: 8px; align-items: center }
+
+.home-search {
+  display: flex; align-items: center; gap: 10px; height: 38px;
+  background: #fff; border: 1px solid var(--border); border-radius: var(--r-m);
+  padding: 0 13px; margin-top: 20px; transition: .15s;
+}
+.home-search:focus-within { border-color: var(--link); box-shadow: var(--ring) }
+.home-search .msr { color: var(--text-3) }
+.home-search input { flex: 1; min-width: 0; font-size: 13px }
+.home-search input::placeholder { color: var(--text-3) }
+
+.group-h {
+  display: flex; align-items: center; gap: 9px;
+  font-size: 11px; font-weight: 700; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--text-3); margin: 28px 0 12px;
+}
+
+/* ---------- workspace cards grid ---------- */
+.ws-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(288px, 1fr)); gap: 14px }
+
+.ws-card {
+  display: flex; flex-direction: column; background: #fff;
+  border: 1px solid var(--border); border-radius: var(--r-l); padding: 16px;
+  cursor: pointer; transition: .15s; text-align: left;
+  box-shadow: 0 1px 2px rgba(9, 30, 66, .06);
+}
+.ws-card:hover { border-color: #c1c9d2; box-shadow: var(--sh-pop); transform: translateY(-1px) }
+
+.ws-top { display: flex; align-items: center; gap: 11px }
+.ws-ico { width: 36px; height: 36px; border-radius: var(--r-m); display: grid; place-items: center; flex-shrink: 0 }
+.ws-ico .msr { font-size: 19px }
+.ws-name { font-size: 14.5px; font-weight: 600 }
+.ws-desc { font-size: 12.5px; color: var(--text-2); line-height: 1.55; margin-top: 10px; min-height: 36px }
+.ws-meta { display: flex; align-items: center; gap: 5px; margin-top: 12px; font-size: 11px; color: var(--text-3); flex-wrap: wrap }
+.ws-meta .msr { font-size: 12px }
+.ws-meta .sep2 { margin: 0 2px; opacity: .5 }
+.ws-actions { margin-left: auto; display: flex; gap: 1px; opacity: 0; transition: .15s }
+.ws-card:hover .ws-actions { opacity: 1 }
+
+/* dashed "New workspace" card at the end of the last group */
+.new-card {
+  display: flex; align-items: center; justify-content: center; gap: 9px;
+  border: 1.5px dashed #c1c9d2; border-radius: var(--r-l); color: var(--text-2);
+  font-size: 13px; min-height: 128px; cursor: pointer; transition: .15s; font-weight: 500;
+}
+.new-card:hover { border-color: #8fb7f5; color: var(--link); background: var(--blue-bg) }
+.new-card .msr { font-size: 17px }

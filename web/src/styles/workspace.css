@@ -1,0 +1,482 @@
+/* ============================================================
+   workspace.css — the main content area of a workspace
+   Currently: the workspace welcome page (doc headline, welcome
+   panel, page cards, recent activity) + the VS Code-style tab
+   strip, breadcrumbs and editor bar (CSS from the prototype).
+   ============================================================ */
+.wsmain {
+  flex: 1; min-width: 0; display: flex; flex-direction: column;
+  min-height: 0; background: var(--bg); position: relative;
+}
+
+/* the scrollable document area — full-width layout */
+/* 0.9.2: smooth scroll — caret jumps, scrollIntoView and programmatic
+   scrolls inside the doc area glide instead of teleporting (host-requested). */
+.ed-scroll { flex: 1; overflow-y: auto; background: var(--bg); scroll-behavior: smooth }
+.doc { max-width: none; margin: 0; padding: 22px 32px 160px }
+.doc h2 { font-size: 20px; font-weight: 700; letter-spacing: -.008em; margin: 32px 0 12px; color: var(--text) }
+
+/* ---------- boot state: deep link / reload while data loads ----------
+   The URL already names the screen; while the workspace list arrives the
+   view shows this instead of a silent blank — "booting", never another
+   screen under the same URL. */
+.ws-boot {
+  flex: 1; height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 10px;
+  color: var(--text-3); font-size: 13px; background: var(--bg);
+}
+.ws-boot .ws-boot-spin { font-size: 24px; animation: ws-boot-spin 1s linear infinite }
+@keyframes ws-boot-spin { to { transform: rotate(360deg) } }
+
+/* ---------- compact page headline: title + byline on ONE row ---------- */
+.doc-headline {
+  display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap;
+  border-bottom: 1px solid var(--border-soft); padding-bottom: 12px; margin-bottom: 20px;
+}
+.doc-title {
+  font-size: 29px; font-weight: 700; letter-spacing: -.012em;
+  line-height: 1.22; color: var(--text); padding: 2px 0; min-height: 38px;
+}
+/* title fills the row so the byline is pushed to the right edge */
+.doc-headline .doc-title { flex: 1 1 auto; min-width: 200px }
+.doc-title:where([contenteditable="true"]):focus {
+  /* 0.9.1: the UA contenteditable focus ring showed as a hard black
+     rectangle around the title — killed; the prototype's blue underline
+     (below) is the only focus affordance. */
+  outline: none;
+  box-shadow: inset 0 -2px 0 0 var(--link);
+}
+.head-meta { display: flex; align-items: center; gap: 10px; padding-bottom: 4px; white-space: nowrap }
+.head-by { font-size: 12.25px; color: var(--text-3) }
+.head-by b { font-weight: 600; color: var(--text-2) }
+.head-acts { display: flex; gap: 2px; align-items: center }
+.act-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px;
+  padding: 0 10px; border-radius: var(--r-s); font-size: 12.25px;
+  font-weight: 500; color: var(--text-2); transition: .1s;
+}
+.act-btn:hover { background: var(--hover); color: var(--text) }
+.act-btn .msr { font-size: 15px }
+.act-btn.primary { color: var(--link) }
+.act-btn.primary:hover { background: var(--blue-bg) }
+.act-btn.ico-only { width: 32px; padding: 0; justify-content: center }
+
+/* ---------- welcome panel (green tinted intro box) ---------- */
+.wel-panel {
+  display: flex; gap: 13px; align-items: flex-start;
+  background: #eaf6f0; border-radius: var(--r-m); padding: 18px 20px; margin: 6px 0 22px;
+}
+.wel-panel > .msr { font-size: 21px; color: var(--ok); margin-top: 2px; flex-shrink: 0 }
+.wel-panel b { color: var(--text) }
+.wel-panel .wel-t { display: block; font-size: 15.5px; margin-bottom: 5px }
+.wel-panel p { font-size: 13.5px; line-height: 1.65; color: #2c4a43; margin: 0 0 8px }
+.wel-panel a { color: var(--link); font-weight: 600 }
+
+/* ---------- child page cards (the "Pages" grid) ---------- */
+.pagecards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; margin: 4px 0 16px }
+.pcard {
+  display: flex; align-items: center; gap: 12px; background: #fff;
+  border: 1px solid var(--border); border-radius: var(--r-m); padding: 12px 14px;
+  cursor: pointer; transition: .13s; text-align: left; width: 100%;
+  box-shadow: 0 1px 2px rgba(9, 30, 66, .05);
+}
+.pcard:hover { border-color: #b3c3f0; box-shadow: var(--sh-pop); transform: translateY(-1px) }
+.pcard .pi { font-size: 18px; flex-shrink: 0 }
+.pcard .ic-file { color: #7a8699 }
+.pcard .ic-code { color: var(--link) }
+.pcard .pt { min-width: 0; flex: 1 }
+.pcard b {
+  display: block; font-size: 13.25px; font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text);
+}
+.pcard small { display: block; font-size: 11px; color: var(--text-3); margin-top: 2px }
+.pcard .go { color: var(--text-3); font-size: 16px; flex-shrink: 0 }
+
+/* ---------- recent activity list ---------- */
+.recent-list { margin-top: 4px }
+.rrow {
+  display: flex; align-items: center; gap: 11px; padding: 8px 10px;
+  border-radius: var(--r-m); font-size: 13px; color: var(--text);
+  cursor: pointer; width: 100%; text-align: left;
+}
+.rrow:hover { background: var(--hover) }
+.rrow .pi2 { font-size: 16px }
+.rrow .ic-file { color: #7a8699 }
+.rrow .ic-code { color: var(--link) }
+.rrow b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.rrow small { margin-left: auto; color: var(--text-3); font-size: 11px; white-space: nowrap; flex-shrink: 0 }
+
+/* ---------- 0.9.1: frozen headline — never scrolls away ----------
+   VIEW mode: the headline row (title + byline + actions) pins to the
+   top of the scroll area, Confluence-style; body content slides under
+   it (opaque bg + z-index keep it clean). EDIT mode: the whole crumb+
+   title block (.le-doc-edit) pins, and the editor's own sticky toolbar
+   docks below it via --le-head-h (measured live in PageView, fallback
+   88px). The module's toolbar keeps its own design; only its sticky
+   offset is adapted to the frozen host header. */
+.doc:not(.le-doc-edit) > .doc-headline {
+  position: sticky; top: 0; z-index: 45; background: var(--bg);
+  padding-top: 8px; /* breathing room once stuck to the top edge */
+}
+.doc.le-doc-edit {
+  position: sticky; top: 0; z-index: 45; background: var(--bg);
+  padding-bottom: 0; /* host layout (0.9.0): .doc's bottom padding is dropped
+     so it never doubles with the editor's own scroll padding */
+}
+.doc.le-doc-edit + .loomy-editor .le-toolbar-wrap { top: var(--le-head-h, 88px) }
+.doc.le-doc-edit .doc-headline { margin-bottom: 4px }
+
+/* ---------- breadcrumbs (Confluence pattern: above the title) ---------- */
+.crumbs { display: flex; align-items: center; gap: 4px; font-size: 12px; margin-bottom: 6px; flex-wrap: wrap }
+.crumbs .ws-avatar { width: 17px; height: 17px; border-radius: 4px }
+.crumbs .ws-avatar .msr { font-size: 10px }
+.crumbs a, .crumbs .crumb-link { color: var(--link); cursor: pointer; border-radius: 3px; padding: 1px 3px }
+.crumbs a:hover, .crumbs .crumb-link:hover { text-decoration: underline; background: var(--blue-bg) }
+.crumbs .msr.sep { font-size: 14px; color: var(--text-3); margin: 0 -1px }
+.crumbs .cur { color: var(--text-2); font-weight: 600; padding: 1px 3px }
+
+/* ---------- VS Code-style multi-tab strip (minimal: white, no grey bar) ---------- */
+.tabstrip { display: none; flex-shrink: 0; height: 34px; background: var(--bg) }
+.tabstrip.on { display: flex }
+.tabs-scroll {
+  display: flex; align-items: stretch; flex: 1; min-width: 0;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+}
+.tabs-scroll::-webkit-scrollbar { display: none }
+.mtab {
+  display: flex; align-items: center; gap: 7px; padding: 0 6px 0 12px; font-size: 12.5px;
+  color: var(--text-3); cursor: pointer; white-space: nowrap; flex-shrink: 0; max-width: 235px;
+  position: relative; border-right: 1px solid var(--border-soft); user-select: none;
+}
+.mtab:hover { background: var(--hover); color: var(--text-2) }
+.mtab.active { background: transparent; color: var(--text); font-weight: 600 }
+.mtab.active::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2.5px;
+  background: var(--link); border-radius: 0 0 2px 2px;
+}
+.mtab .ico { font-size: 16px }
+.mt-title { overflow: hidden; text-overflow: ellipsis }
+.mt-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--link); flex-shrink: 0; display: none }
+.mtab.dirty .mt-dot { display: block }
+/* the close button always RESERVES its space — it only fades in on hover/active, so tabs never resize */
+.mt-close {
+  width: 21px; height: 21px; border-radius: 5px; display: grid; place-items: center;
+  color: var(--text-3); flex-shrink: 0; margin-left: 1px;
+  visibility: hidden; opacity: 0; transition: opacity .12s, visibility .12s;
+}
+.mt-close .msr { font-size: 15px }
+.mt-close:hover { background: var(--border-soft); color: var(--text) }
+.mtab:hover .mt-close, .mtab.active .mt-close { visibility: visible; opacity: 1 }
+.tab-tools { display: flex; align-items: center; gap: 2px; padding: 0 8px; border-left: 1px solid var(--border-soft); flex-shrink: 0 }
+.tt-btn { width: 31px; height: 31px; border-radius: var(--r-s); display: grid; place-items: center; color: var(--text-2) }
+.tt-btn:hover { background: var(--hover); color: var(--text) }
+.tt-btn .msr { font-size: 19px }
+
+/* ---------- doc body typography (for page bodies + placeholders) ---------- */
+.doc p { font-size: 14.5px; line-height: 1.75; color: #34456c; margin: 0 0 14px }
+.doc p b { color: var(--text) }
+.doc h3 { font-size: 15.5px; font-weight: 700; margin: 22px 0 9px }
+.doc code {
+  font-family: var(--mono); font-size: 12.25px; background: var(--code-bg);
+  border: 1px solid var(--border-soft); border-radius: 4px; padding: 1px 5px; color: #0747a6;
+}
+.doc a { color: var(--link) }
+.doc a:hover { text-decoration: underline }
+
+/* ---------- callouts (Confluence panels: tinted, no border) ---------- */
+.callout {
+  display: flex; gap: 11px; align-items: flex-start; padding: 13px 15px;
+  border-radius: var(--r-m); font-size: 13.5px; line-height: 1.62; margin: 0 0 15px;
+}
+.callout .ci { font-size: 17px; margin-top: 2px; flex-shrink: 0 }
+.callout div { flex: 1; color: #3d4a5c }
+.callout b { color: var(--text) }
+.callout.info { background: var(--blue-bg) }
+.callout.info .ci { color: var(--link) }
+
+/* ============================================================
+   Page bodies (the real content of note pages) — all copied
+   1:1 from the prototype: lists, callout variants, task lists,
+   data tables, code blocks with copy buttons, status chips,
+   link chips. Rendered as trusted mock HTML from pageTemplates.
+   ============================================================ */
+.doc ul, .doc ol { margin: 0 0 14px 22px; color: #34456c; font-size: 14.25px; line-height: 1.72 }
+.doc li { margin-bottom: 5px }
+.doc hr { border: none; border-top: 1px solid var(--border); margin: 28px 0 }
+.callout.warn { background: var(--warn-bg) }
+.callout.warn .ci { color: #974f0c }
+.callout.ok { background: var(--ok-bg) }
+.callout.ok .ci { color: var(--ok) }
+.callout.tip { background: var(--purple-bg) }
+.callout.tip .ci { color: var(--purple) }
+.callout.error { background: var(--bad-bg) }
+.callout.error .ci { color: var(--bad) }
+/* task list */
+.task {
+  display: flex; gap: 11px; align-items: flex-start; padding: 4px 0;
+  font-size: 14.25px; line-height: 1.55; color: #34456c;
+  cursor: pointer; border-radius: 5px;
+}
+.t-lbl { min-width: 0 }
+.task.on .t-lbl { color: var(--text-3); text-decoration: line-through; text-decoration-color: #b3bcc7 }
+.cb {
+  width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid #a9b4c4;
+  flex-shrink: 0; margin-top: 3px; display: grid; place-items: center;
+  transition: .12s; pointer-events: none; background: #fff;
+}
+.cb:hover { border-color: var(--link) }
+.cb.on { background: var(--link); border-color: var(--link) }
+.cb.on::after {
+  content: ''; width: 8px; height: 4px;
+  border-left: 2px solid #fff; border-bottom: 2px solid #fff;
+  transform: rotate(-45deg) translateY(-1px);
+}
+/* data tables */
+.dtable {
+  width: 100%; border-collapse: collapse; border: 1px solid var(--border);
+  border-radius: var(--r-m); overflow: hidden; margin: 0 0 15px;
+  font-size: 13px; border-style: hidden;
+}
+.dtable th {
+  background: var(--bg-sub); text-align: left; font-size: 11.25px; font-weight: 700;
+  color: var(--text-2); letter-spacing: .03em; padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.dtable td { padding: 9px 12px; border-bottom: 1px solid var(--border-soft); color: #34456c; background: #fff }
+.dtable tr:last-child td { border-bottom: none }
+.dtable tbody tr:hover td { background: var(--side-bg) }
+/* code blocks with header + copy */
+.codeblk { border: 1px solid var(--border); border-radius: var(--r-m); overflow: hidden; margin: 0 0 15px; background: #fff }
+.cb-h {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 5px 12px; border-bottom: 1px solid var(--border); background: var(--bg-sub);
+}
+.cb-h > span { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); letter-spacing: .05em }
+.copy-code { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-2); border-radius: 5px; padding: 3px 7px }
+.copy-code:hover { background: var(--hover); color: var(--text) }
+.copy-code .msr { font-size: 13px }
+.codeblk pre { padding: 13px 15px; overflow-x: auto; background: #fff }
+.codeblk code {
+  font-family: var(--mono); font-size: 12.5px; line-height: 1.72;
+  background: none; border: none; padding: 0; color: #24344d; display: block;
+}
+/* syntax colors (prototype classes) */
+.k { color: #5e4db2 }
+.s2 { color: #067d55 }
+.fn { color: #0052cc }
+.nu { color: #b9770e }
+.cm { color: #8993a4; font-style: italic }
+.ty { color: #008da6 }
+/* status chips inside bodies + link chips */
+.st {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 10.75px;
+  font-weight: 600; border-radius: 4px; padding: 2.5px 8px; border: 1px solid;
+}
+.st .msr { font-size: 12px }
+.st-solved { color: var(--ok); background: var(--ok-bg); border-color: var(--ok-bd) }
+.st-revisit { color: #974f0c; background: var(--warn-bg); border-color: var(--warn-bd) }
+.st-new { color: var(--text-2); background: var(--bg-sub); border-color: var(--border) }
+.link-chip {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px;
+  color: var(--link); background: var(--blue-bg); border: 1px solid #c4dbff;
+  padding: 2.5px 9px; border-radius: 5px; cursor: pointer;
+}
+.link-chip:hover { background: #d6e6ff }
+.link-chip .msr { font-size: 12px }
+/* ============================================================
+   View-mode rendering of loomy-editor content (0.9.0)
+   The saved body is BlockNote's external HTML. This section makes the
+   static (non-editable) render match the editor's doc design 1:1, so a
+   page looks the same whether it is being edited or read. Everything
+   is scoped to .doc-body — the welcome page and other .doc content
+   keep their own rules above.
+   ============================================================ */
+
+/* ---- body typography: mirrors the editor's content design ---- */
+.doc-body p { font-size: 14.5px; line-height: 1.6; color: #34456c; margin: 0 0 7px }
+.doc-body p b, .doc-body p strong { color: #172b4d }
+.doc-body h1 { font-size: 20px; font-weight: 700; letter-spacing: -.008em; margin: 20px 0 0; color: #172b4d; line-height: 1.35 }
+.doc-body h2 { font-size: 15.5px; font-weight: 700; margin: 16px 0 6px; color: #172b4d; line-height: 1.4 }
+.doc-body h3 { font-size: 14.5px; font-weight: 600; margin: 13px 0 5px; color: #172b4d; line-height: 1.45 }
+.doc-body ul, .doc-body ol { margin: 0 0 7px 20px; color: #34456c; font-size: 14.25px; line-height: 1.6 }
+.doc-body li { margin-bottom: 3px }
+.doc-body li > p { margin: 0 }
+.doc-body hr { border: none; border-top: 1px solid var(--border); margin: 20px 0 }
+.doc-body blockquote { border-left: 3px solid var(--border); padding-left: 12px; margin: 0 0 8px; color: var(--text-2) }
+.doc-body blockquote p { margin: 0 }
+.doc-body img { max-width: 100% }
+.doc-body figcaption { font-size: 12px; color: var(--text-3); padding-top: 4px }
+
+/* ---- callouts saved by the editor: <div class="callout callout-X"
+   data-callout-type="X"><div>…</div></div> — the export carries no icon
+   child, so ::before re-draws it (the .callout flex rules above place it
+   in the icon column; the inner div takes flex:1) ---- */
+.doc-body .callout[data-callout-type]::before {
+  font-family: 'Material Symbols Rounded'; font-size: 17px; line-height: 1;
+  margin-top: 2px; flex-shrink: 0;
+}
+.doc-body .callout.callout-info { background: var(--blue-bg) }
+.doc-body .callout.callout-info::before { content: 'info'; color: var(--link) }
+.doc-body .callout.callout-warn { background: var(--warn-bg) }
+.doc-body .callout.callout-warn::before { content: 'warning'; color: #974f0c }
+.doc-body .callout.callout-ok { background: var(--ok-bg) }
+.doc-body .callout.callout-ok::before { content: 'check_circle'; color: var(--ok) }
+.doc-body .callout.callout-tip { background: var(--purple-bg) }
+.doc-body .callout.callout-tip::before { content: 'lightbulb'; color: var(--purple) }
+.doc-body .callout.callout-error { background: var(--bad-bg) }
+.doc-body .callout.callout-error::before { content: 'error'; color: var(--bad) }
+
+/* ---- checklists saved by the editor: <ul><li …><input type="checkbox">
+   <p>…</p></li></ul> — the export carries a REAL checkbox input (checked
+   state + keyboard access for free). Styled to match the editor's
+   checklist: 16px square, blue + white check when done, muted strike-
+   through label. Clicking the row toggles (PageView delegates). ---- */
+.doc-body ul:has(> li > input[type='checkbox']) { margin-left: 2px; padding-left: 0; list-style: none }
+.doc-body li:has(> input[type='checkbox']) { display: flex; align-items: flex-start; padding: 4px 0; margin-bottom: 0; cursor: pointer }
+.doc-body li:has(> input[type='checkbox']) > input[type='checkbox'] {
+  appearance: none; -webkit-appearance: none;
+  width: 16px; height: 16px; border-radius: 4px; flex-shrink: 0;
+  border: 1.5px solid #a9b4c4; background: #fff; margin: 3px 9px 0 0;
+  cursor: pointer; transition: .12s;
+}
+.doc-body li:has(> input[type='checkbox']) > input[type='checkbox']:hover { border-color: var(--link) }
+.doc-body li:has(> input[type='checkbox']) > input[type='checkbox']:checked {
+  background: #0052cc url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20fill%3D%27none%27%20stroke%3D%27white%27%20stroke-width%3D%273.5%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20d%3D%27M5%2012.5l4.5%204.5L19%207.5%27%2F%3E%3C%2Fsvg%3E") center / 11px no-repeat;
+  border-color: #0052cc;
+}
+.doc-body li:has(> input[type='checkbox']) p { margin: 0; font-size: 14.25px; line-height: 1.55; color: #34456c }
+.doc-body li:has(> input:checked) p { color: var(--text-3); text-decoration: line-through; text-decoration-color: #b3bcc7 }
+
+/* ---- inline icons saved by the editor (img.le-icon, self-contained SVG) ---- */
+.doc-body img.le-icon { height: 1.15em; width: auto; vertical-align: -0.18em; display: inline-block }
+
+/* ---- BN-saved tables (0.9.1, fixed 0.9.2) — mirror the EDITOR's table
+   design 1:1 (the module's own restyle), so a table looks the same whether
+   it is being edited or read: bg-sub header with a rule, bottom-only row
+   separators, no outer border. 0.9.2 fix (host bugs #3/#5): the table NO
+   LONGER stretches to 100% — decorateBody wraps it in .le-tbl-scroll (max
+   page width, horizontal scroll for wider tables) and the exported
+   <colgroup> px widths are honored with a fixed layout, so the column
+   structure the user resized in the editor is exactly what renders.
+   Legacy prototype tables (.dtable, authored in mock data) keep their own
+   rules and stay unwrapped. ---- */
+.doc-body .le-tbl-scroll {
+  max-width: 100%; overflow-x: auto;
+  margin: 0 0 12px;
+}
+.doc-body table:not(.dtable) {
+  width: auto;
+  min-width: min(100%, 360px); /* floor for empty tables — 3×120px, like the editor */
+  border-collapse: collapse; background: #fff;
+  font-size: 14px; margin: 0;
+}
+/* exact px colgroup (user-resized tables): fixed layout honors it 1:1 */
+.doc-body table:not(.dtable):has(colgroup col[style]) {
+  table-layout: fixed;
+  min-width: 0;
+}
+.doc-body table:not(.dtable) th {
+  background: var(--bg-sub); font-size: 13px; font-weight: 700; color: var(--text-2);
+  letter-spacing: .02em; padding: 8px 12px; border-bottom: 1px solid var(--border); text-align: left;
+}
+.doc-body table:not(.dtable) td {
+  padding: 9px 12px; border-bottom: 1px solid var(--border-soft); color: #34456c; background: #fff;
+}
+.doc-body table:not(.dtable) tr:last-child td { border-bottom: 1px solid var(--border) }
+.doc-body table:not(.dtable) tbody tr:hover td { background: var(--hover) }
+.doc-body table:not(.dtable) td p, .doc-body table:not(.dtable) th p { margin: 0 }
+
+/* ---- BN toggle lists saved by the editor (0.9.1, animated 0.9.2): BN
+   exports <ul><li><details><summary>title</summary> children…</details></li>
+   </ul> — decorated to match the editor's toggle: chevron + title on ONE
+   line, no list bullet, collapsed by default (open removed by decorateBody).
+   0.9.2: children live in a .tgl-body clipper and the summary click animates
+   its height (PageView delegates; 320 ms, same curve as the Collapsible).
+   Toggle HEADINGS (BN exports <details><summary><h2>…</h2></summary>… with no
+   list around it — the 0.9.1 rules never caught those) get .le-toggle-view and
+   share these exact rules. ---- */
+.doc-body ul:has(> li > details) { margin-left: 2px; padding-left: 0 }
+.doc-body li:has(> details) { list-style: none }
+.doc-body li > details > summary,
+.doc-body details.le-toggle-view > summary {
+  display: flex; align-items: center; gap: 7px; cursor: pointer; list-style: none;
+  font-size: 14.5px; font-weight: 600; color: var(--text); padding: 3px 0;
+  margin: 2px 0 4px; user-select: none;
+}
+.doc-body li > details > summary::-webkit-details-marker,
+.doc-body details.le-toggle-view > summary::-webkit-details-marker { display: none }
+.doc-body li > details > summary::before,
+.doc-body details.le-toggle-view > summary::before {
+  content: 'expand_more'; font-family: 'Material Symbols Rounded';
+  font-size: 18px; line-height: 1; color: var(--text-3); flex-shrink: 0;
+  transition: transform .32s cubic-bezier(.33, 0, .2, 1);
+}
+.doc-body li > details:not([open]) > summary::before,
+.doc-body details.le-toggle-view:not([open]) > summary::before { transform: rotate(-90deg) }
+.doc-body li > details > summary > p,
+.doc-body details.le-toggle-view > summary > p { margin: 0; display: inline }
+.doc-body details.le-toggle-view > summary > h1,
+.doc-body details.le-toggle-view > summary > h2,
+.doc-body details.le-toggle-view > summary > h3 { margin: 0; display: inline; line-height: 1.4 }
+/* the animated clipper (children moved here by decorateBody) */
+.doc-body li > details > .tgl-body,
+.doc-body details.le-toggle-view > .tgl-body { margin-left: 25px }
+.doc-body li > details > .tgl-body > :last-child,
+.doc-body details.le-toggle-view > .tgl-body > :last-child { margin-bottom: 8px }
+
+/* ---- collapsibles saved by the editor (0.9.1): decorateBody rebuilds the
+   export as <details class="le-collapsible-view"><summary>…</summary>
+   <div class="le-collapsible-body">…</div></details>, honoring the
+   collapsed state and toggling natively. Styled like the editor's block:
+   soft border, head row with chevron + bold summary, rule when open. ---- */
+.doc-body details.le-collapsible-view {
+  border: 1px solid var(--border-soft); border-radius: var(--r-m);
+  margin: 0 0 12px; background: #fff;
+}
+.doc-body details.le-collapsible-view > summary {
+  display: flex; align-items: center; gap: 4px; padding: 4px 6px; cursor: pointer;
+  list-style: none; font-size: 14px; font-weight: 600; color: var(--text);
+  border-bottom: 1px solid transparent; user-select: none;
+}
+.doc-body details.le-collapsible-view[open] > summary { border-bottom-color: var(--border-soft) }
+.doc-body details.le-collapsible-view > summary::-webkit-details-marker { display: none }
+.doc-body details.le-collapsible-view > summary::before {
+  content: 'expand_more'; font-family: 'Material Symbols Rounded';
+  font-size: 18px; line-height: 1; width: 28px; flex-shrink: 0; text-align: center;
+  color: var(--text-3); transition: transform .32s cubic-bezier(.33, 0, .2, 1);
+}
+.doc-body details.le-collapsible-view:not([open]) > summary::before { transform: rotate(-90deg) }
+.doc-body details.le-collapsible-view .le-collapsible-body { padding: 10px 12px }
+
+/* ---- tab sets saved by the editor (0.9.1): decorateBody rebuilds the
+   export into REAL tabs — header buttons + panes — mirroring the editor's
+   design 1:1 (.le-tabs / .le-tabs-header / .le-tab-btn from the module,
+   re-scoped to .doc-body). Switching is the delegated click in PageView;
+   the active pane is pure CSS keyed off data-active, same pre-generated
+   nth-child rules as the module. ---- */
+.doc-body .le-tabs {
+  border: 1px solid var(--border-soft); border-radius: var(--r-m);
+  margin: 0 0 12px; background: #fff; width: 100%;
+}
+.doc-body .le-tabs-header {
+  display: flex; align-items: center; gap: 2px; padding: 6px 8px;
+  border-bottom: 1px solid var(--border-soft); overflow-x: auto; scrollbar-width: none;
+}
+.doc-body .le-tabs-header::-webkit-scrollbar { display: none }
+.doc-body .le-tab-btn {
+  border: none; background: transparent; font-family: var(--ui); font-size: 12.5px;
+  font-weight: 600; color: var(--text-2); padding: 5px 12px; border-radius: var(--r-s);
+  cursor: pointer; white-space: nowrap;
+}
+.doc-body .le-tab-btn:hover { background: var(--hover); color: var(--text) }
+.doc-body .le-tab-btn.on { background: var(--blue-bg); color: var(--link) }
+.doc-body .le-tabs-body { padding: 12px 14px }
+.doc-body .le-tabs-body .le-tab-pane { width: 100% }
+.doc-body .le-tabs-body[data-active="0"] .le-tab-pane:not(:nth-child(1)) { display: none }
+.doc-body .le-tabs-body[data-active="1"] .le-tab-pane:not(:nth-child(2)) { display: none }
+.doc-body .le-tabs-body[data-active="2"] .le-tab-pane:not(:nth-child(3)) { display: none }
+.doc-body .le-tabs-body[data-active="3"] .le-tab-pane:not(:nth-child(4)) { display: none }
+.doc-body .le-tabs-body[data-active="4"] .le-tab-pane:not(:nth-child(5)) { display: none }
+.doc-body .le-tabs-body[data-active="5"] .le-tab-pane:not(:nth-child(6)) { display: none }
+.doc-body .le-tabs-body[data-active="6"] .le-tab-pane:not(:nth-child(7)) { display: none }
+.doc-body .le-tabs-body[data-active="7"] .le-tab-pane:not(:nth-child(8)) { display: none }

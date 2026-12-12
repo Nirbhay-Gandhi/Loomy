@@ -1,0 +1,92 @@
+/* ============================================================
+   tokens.css — design tokens + base styles
+   Copied 1:1 from the prototype (GLM_v4.html). This file is the
+   single source of truth for colors, fonts, radii and shadows.
+   Every other CSS file builds on these variables.
+   ============================================================ */
+:root {
+  --bg: #ffffff;                 /* page + content surface */
+  --bg-sub: #f7f8f9;             /* subtle raised: table headers, inputs */
+  --side-bg: #fafbfc;            /* workspace sidebar */
+  --hover: #f1f2f4;              /* hover surface */
+  --border: #dfe1e6;
+  --border-soft: #ebecf0;
+  --text: #172b4d;               /* primary text */
+  --text-2: #5e6c84;             /* secondary text */
+  --text-3: #8993a4;             /* muted text, placeholders */
+  --link: #0052cc; --link-hi: #0065ff;   /* Confluence blue */
+  --sel: #deebff;                /* selected sidebar row / active chip */
+  --blue-bg: #e9f2ff;
+  --btn: #0052cc; --btn-hi: #0065ff; --btn-act: #0747a6;
+  --purple: #5e4db2; --purple-bg: #eae6ff; --purple-bd: #d3ccf2;
+  --ok: #00875a; --ok-bg: #e3fcef; --ok-bd: #a7f3d0;
+  --warn: #ff991f; --warn-bg: #fff7e6; --warn-bd: #ffe380;
+  --bad: #de350b; --bad-bg: #ffebf0; --bad-bd: #ffbdad;
+  --teal: #008da6; --teal-bg: #e6fcff; --teal-bd: #b3f0ff;
+  --code-bg: #f7f8fa;
+  --ui: 'Inter', -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  --r-s: 4px; --r-m: 6px; --r-l: 8px;
+  --sh-pop: 0 8px 22px rgba(9, 30, 66, .14), 0 2px 6px rgba(9, 30, 66, .08);
+  --ring: 0 0 0 3px rgba(0, 82, 204, .16);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0 }
+html { color-scheme: light; scroll-behavior: smooth }
+
+/* The whole app is one non-scrolling column: top bar on top,
+   the view area fills the rest. Views scroll internally. */
+body {
+  font-family: var(--ui);
+  font-size: 14px;
+  color: var(--text);
+  background: var(--bg);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+/* React mounts the whole app into #root — but the prototype hung the
+   flex column directly off <body>. #root must CONTINUE that column
+   (flex + min-height: 0), otherwise nothing below it is height-bound:
+   .ed-scroll grows with its content instead of scrolling (pages stop
+   being vertically scrollable) and every Enter stretches the whole
+   row — the sidebar included. */
+#root { flex: 1; min-height: 0; display: flex; flex-direction: column }
+
+button { font-family: inherit; font-size: inherit; background: none; border: none; color: inherit; cursor: pointer }
+input { font-family: inherit; font-size: inherit; background: none; border: none; color: inherit; outline: none }
+a { color: var(--link) }
+::selection { background: #cfe0ff }
+
+::-webkit-scrollbar { width: 10px; height: 10px }
+::-webkit-scrollbar-thumb { background: #d3d9e0; border-radius: 8px; border: 3px solid var(--bg) }
+::-webkit-scrollbar-thumb:hover { background: #b3bcc7 }
+::-webkit-scrollbar-corner { background: transparent }
+.flex1 { flex: 1 }
+
+/* ---------- Material Symbols icon font ----------
+   An icon = the icon's NAME as text inside a .msr span
+   (e.g. <span className="msr">search</span>). */
+.msr {
+  font-family: 'Material Symbols Rounded';
+  font-weight: normal; font-style: normal; font-size: 18px;
+  line-height: 1; letter-spacing: normal; text-transform: none;
+  display: inline-block; white-space: nowrap; direction: ltr;
+  -webkit-font-smoothing: antialiased;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  user-select: none; flex-shrink: 0;
+}
+.msr.s { font-size: 15px }
+.msr.sm { font-size: 16px }
+.msr.xs { font-size: 13px }
+.msr.fill { font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24 }
+
+/* keyboard shortcut chip (e.g. "Ctrl K" in the search box) */
+.kbd {
+  font-family: var(--mono); font-size: 10px; color: var(--text-3);
+  border: 1px solid var(--border); border-bottom-width: 2px;
+  border-radius: 4px; padding: 1px 5px; white-space: nowrap; background: #fff;
+}

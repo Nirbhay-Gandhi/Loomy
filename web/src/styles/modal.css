@@ -1,0 +1,70 @@
+/* ============================================================
+   modal.css — the veil + modal box and the form fields inside it
+   (new-workspace form). Copied 1:1 from the prototype.
+   ============================================================ */
+
+/* ---------- veil + box ---------- */
+.veil {
+  position: fixed; inset: 0; background: rgba(9, 30, 66, .4);
+  display: none; place-items: center; z-index: 80;
+}
+.veil.on { display: grid }
+.modal {
+  width: 460px; max-width: 92vw; background: #fff;
+  border: 1px solid var(--border); border-radius: var(--r-l);
+  padding: 22px; box-shadow: var(--sh-pop); animation: tin .16s ease;
+}
+.m-head { display: flex; align-items: center; gap: 10px; margin-bottom: 16px }
+.m-head b { font-size: 16px }
+.m-head .icon-btn { margin-left: auto; width: 28px; height: 28px }
+.m-lbl {
+  font-size: 10.5px; font-weight: 700; letter-spacing: .09em;
+  text-transform: uppercase; color: var(--text-3); margin: 14px 0 7px;
+}
+.m-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; font-size: 13px }
+.m-seg {
+  display: inline-flex; border: 1px solid var(--border);
+  border-radius: var(--r-m); padding: 3px; background: var(--bg-sub);
+}
+.m-seg button { font-size: 11.75px; font-weight: 600; color: var(--text-3); padding: 4px 11px; border-radius: 4px }
+.m-seg button.on { background: #fff; color: var(--text); box-shadow: 0 1px 2px rgba(9, 30, 66, .12) }
+.m-act { display: flex; gap: 9px; margin-top: 22px; align-items: center }
+.m-body { font-size: 13px; color: var(--text-2); line-height: 1.65 }
+
+/* ---------- form fields (new-workspace modal) ---------- */
+.m-field input, .m-field textarea {
+  width: 100%; background: #fff; border: 1px solid var(--border);
+  border-radius: var(--r-m); padding: 8px 11px; font-size: 13px;
+  color: var(--text); outline: none; transition: .12s; resize: vertical;
+}
+.m-field input:focus, .m-field textarea:focus { border-color: var(--link); box-shadow: var(--ring) }
+.m-field input::placeholder, .m-field textarea::placeholder { color: var(--text-3) }
+.m-act .btn-pri:disabled { opacity: .45; pointer-events: none }
+.opt-tag {
+  font-weight: 500; letter-spacing: 0; text-transform: none;
+  color: var(--text-3); font-size: 10.5px;
+}
+.ic-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px }
+.icopt {
+  height: 35px; border: 1px solid var(--border); border-radius: var(--r-m);
+  display: grid; place-items: center; color: var(--text-2);
+  background: #fff; transition: .1s;
+}
+.icopt:hover { border-color: #c1c9d2; color: var(--text) }
+.icopt.on { background: var(--sel); border-color: #a8c7f7; color: var(--link) }
+.icopt .msr { font-size: 17px }
+.col-row { display: flex; gap: 8px; flex-wrap: wrap }
+.colopt {
+  width: 38px; height: 38px; border: 1px solid transparent;
+  border-radius: var(--r-m); display: grid; place-items: center; transition: .1s;
+}
+.colopt:hover { background: var(--hover) }
+.colopt.on { border-color: var(--link); box-shadow: var(--ring) }
+.colopt .ws-chip { width: 26px; height: 26px }
+.btn-danger {
+  display: inline-flex; align-items: center; gap: 7px; height: 33px;
+  padding: 0 15px; border-radius: var(--r-m); background: var(--bad-bg);
+  border: 1px solid var(--bad-bd); color: var(--bad); font-size: 12.75px; font-weight: 600;
+}
+.btn-danger:hover { background: #ffdfd8 }
+.btn-danger .msr { font-size: 15px }

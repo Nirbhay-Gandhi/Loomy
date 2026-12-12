@@ -1,0 +1,28 @@
+/* Tailwind v4: this import IS the setup — no config file needed.
+ * Theme tokens for the Loomy look live below as plain CSS variables. */
+@import "tailwindcss";
+
+:root {
+  /* Loomy palette (from the logo): the woven gradient + ink */
+  --loomy-violet: #8a7cff;
+  --loomy-purple: #c08cff;
+  --loomy-ink: #2d2a4a;
+}
+
+/* Subtle woven-threads background for the workspace grid page */
+.loomy-canvas {
+  background-image:
+    linear-gradient(90deg, rgb(138 124 255 / 0.05) 1px, transparent 1px),
+    linear-gradient(0deg, rgb(192 140 255 / 0.05) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* Thin scrollbars for the tab strip and sidebar */
+.slim-scroll::-webkit-scrollbar {
+  height: 4px;
+  width: 4px;
+}
+.slim-scroll::-webkit-scrollbar-thumb {
+  background: rgb(148 163 184 / 0.5);
+  border-radius: 2px;
+}

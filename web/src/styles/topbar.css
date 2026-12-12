@@ -1,0 +1,97 @@
+/* ============================================================
+   topbar.css — the white top bar + its dropdown panels
+   (workspace switcher, global search, Create split button).
+   Copied 1:1 from the prototype.
+   ============================================================ */
+.topbar {
+  height: 50px; flex-shrink: 0; display: flex; align-items: center;
+  gap: 14px; padding: 0 12px;
+  background: var(--bg); border-bottom: 1px solid var(--border);
+}
+
+/* ---------- left: brand ---------- */
+.brand { display: flex; align-items: center; gap: 8px; padding-right: 2px }
+.brand .icon-btn { margin-left: -4px }
+.brand-name { font-weight: 600; font-size: 15px; letter-spacing: -.005em; color: var(--text) }
+
+/* ---------- center: nav tabs ---------- */
+.navtabs { display: flex; align-items: center; gap: 2px }
+.navtab {
+  position: relative; display: flex; align-items: center; gap: 7px;
+  height: 34px; padding: 0 12px; border-radius: var(--r-s);
+  color: var(--text-2); font-size: 13.75px; font-weight: 500; transition: .12s;
+}
+.navtab .msr { font-size: 17px; color: var(--text-3) }
+.navtab:hover { color: var(--text); background: var(--hover) }
+.navtab.active { color: var(--text); background: var(--hover); font-weight: 600 }
+.navtab.active .msr { color: var(--link) }
+.navtab .chev { font-size: 16px; color: var(--text-3); transition: transform .14s }
+.navtab.open .chev { transform: rotate(180deg) }
+
+/* ---------- right side ---------- */
+.top-right { margin-left: auto; display: flex; align-items: center; gap: 10px }
+
+.gsearch {
+  position: relative; display: flex; align-items: center; gap: 8px;
+  width: 250px; height: 32px; padding: 0 10px;
+  background: var(--bg-sub); border: 1px solid var(--border);
+  border-radius: var(--r-m); transition: .15s;
+}
+.gsearch:focus-within { border-color: var(--link); box-shadow: var(--ring); background: #fff }
+.gsearch .msr { color: var(--text-3); font-size: 16px }
+.gsearch input { flex: 1; min-width: 0; font-size: 12.75px }
+.gsearch input::placeholder { color: var(--text-3) }
+
+/* Create split button: [btn-create][btn-create-more] one rounded unit */
+.create-split { display: flex; height: 32px; position: relative }
+.btn-create {
+  display: flex; align-items: center; gap: 6px; padding: 0 12px 0 13px;
+  border-radius: var(--r-m) 0 0 var(--r-m);
+  background: var(--btn); color: #fff; font-size: 13px; font-weight: 600; transition: .12s;
+}
+.btn-create:hover { background: var(--btn-hi) }
+.btn-create .msr { font-size: 16px }
+.btn-create-more {
+  width: 22px; border-radius: 0 var(--r-m) var(--r-m) 0;
+  display: grid; place-items: center;
+  background: var(--btn-act); color: #fff; font-size: 16px; transition: .12s;
+}
+.btn-create-more:hover { background: #0a2c66 }
+
+.bell { position: relative }
+.bell::after {
+  content: ''; position: absolute; top: 5px; right: 5px;
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--bad); border: 1.5px solid #fff;
+}
+
+/* ---------- dropdown panels ----------
+   Hidden by default; shown when the component sets .open.
+   .pop-backdrop is a transparent full-screen layer behind the panel
+   that closes the panel when you click anywhere else. (React
+   replacement for the prototype's document click handler.) */
+.dd-panel {
+  position: absolute; top: calc(100% + 6px); left: 0; width: 290px;
+  background: #fff; border: 1px solid var(--border); border-radius: var(--r-m);
+  box-shadow: var(--sh-pop); padding: 6px; display: none; z-index: 60;
+}
+.dd-panel.open { display: block }
+.dd-panel.dd-right { left: auto; right: 0; width: 272px }
+.pop-backdrop { position: fixed; inset: 0; z-index: 55; background: transparent }
+
+.dd-g {
+  font-size: 10.5px; font-weight: 700; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--text-3); padding: 8px 9px 4px;
+}
+.dd-item {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 7px 9px; border-radius: var(--r-m);
+  font-size: 13.25px; color: var(--text); cursor: pointer; text-align: left; transition: .1s;
+}
+.dd-item:hover { background: var(--hover) }
+.dd-item small { display: block; color: var(--text-3); font-size: 11px; margin-top: 1px }
+.dd-item .msr { font-size: 16px; color: var(--text-3) }
+.dd-item .dd-check { margin-left: auto; color: var(--link); font-size: 16px }
+.dd-item.cur { background: var(--blue-bg) }
+.dd-item.cur:hover { background: #d6e6ff }
+.dd-div { height: 1px; background: var(--border-soft); margin: 6px 4px }
