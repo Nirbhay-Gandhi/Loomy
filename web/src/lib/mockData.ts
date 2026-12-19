@@ -79,14 +79,18 @@ export function countApps(wsId: string): number {
   return n;
 }
 
-/** Icon rule from the prototype: app pages get 'code', notes get 'description'. */
+/** Icon rule from the prototype: app pages get 'code', pdf pages get 'picture_as_pdf', notes get 'description'. */
 export function pageIcon(p: PageInfo): string {
-  return p.ty === 'app' ? 'code' : 'description';
+  if (p.ty === 'app') return 'code';
+  if (p.ty === 'pdf') return 'picture_as_pdf';
+  return 'description';
 }
 
 /** Matching color class for the same rule. */
 export function pageIconCls(p: PageInfo): string {
-  return p.ty === 'app' ? 'ic-code' : 'ic-file';
+  if (p.ty === 'app') return 'ic-code';
+  if (p.ty === 'pdf') return 'ic-pdf';
+  return 'ic-file';
 }
 
 /** Ids of all ancestors of a page (breadcrumb order, page itself excluded). */

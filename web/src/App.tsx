@@ -3,7 +3,8 @@
 
    URL structure (react-router, client-side):
      /workspaces          → workspaces home (the grid of cards)
-     /w/:wsId             → inside a workspace (welcome page)
+     /w/:wsId             → inside a workspace (welcome/subspaces home)
+      /w/:wsId/s/:subspaceId → a subspace's filtered welcome page
      /w/:wsId/:pageId     → a specific page open as the active tab
      anything else        → REDIRECT to /workspaces
 
@@ -27,9 +28,12 @@ import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams } from '
 import { Topbar } from './components/layout/Topbar';
 import { Toasts } from './components/ui/Toasts';
 import { NewAppForm } from './features/pages/NewAppForm';
+import { NewPdfForm } from './features/pages/NewPdfForm';
+import { AppFilesModal } from './features/pages/AppFilesModal';
 import { NewWorkspaceForm } from './features/workspaces/NewWorkspaceForm';
 import { WorkspacesHome } from './features/workspaces/WorkspacesHome';
 import { WorkspaceView } from './features/workspaces/WorkspaceView';
+import { SubspaceModals } from './features/subspaces/SubspaceModals';
 
 /** "/workspaces" — the workspaces overview. */
 function HomeSection() {
@@ -63,6 +67,7 @@ export default function App() {
             <Route path="/" element={<Navigate to="/workspaces" replace />} />
             <Route path="/workspaces" element={<HomeSection />} />
             <Route path="/w/:wsId" element={<WsSection />} />
+            <Route path="/w/:wsId/s/:subspaceId" element={<WsSection />} />
             <Route path="/w/:wsId/:pageId" element={<WsSection />} />
             {/* unknown path → redirect (never render home under a wrong URL) */}
             <Route path="*" element={<Navigate to="/workspaces" replace />} />
@@ -75,6 +80,12 @@ export default function App() {
       <NewWorkspaceForm />
       {/* 0.10.0 — the micro-app registration modal (Create menu + App settings) */}
       <NewAppForm />
+      {/* PDF reader page creation modal */}
+      <NewPdfForm />
+      {/* in-page file-app code editor (App files) */}
+      <AppFilesModal />
+      {/* subspace creation + page/app destination picker */}
+      <SubspaceModals />
     </BrowserRouter>
   );
 }

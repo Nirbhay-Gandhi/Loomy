@@ -13,7 +13,7 @@
    latency. That way a fast tab switch right after a keystroke can
    never lose the last edit (the write is already in the store).
    ============================================================ */
-import type { PageInfo, TreeNode, WorkspacesMap, Workspace, WsColor } from '../types';
+import type { PageInfo, TreeNode, WorkspacesMap, Workspace, WsColor, PdfEmbed } from '../types';
 import {
   hasChildren, htmlToText, insertUnder, newPageId, PAGES, removeFromTree,
   todayLabel, TREES, WORKSPACES,
@@ -87,6 +87,30 @@ export async function createAppPage(
 }
 
 /**
+ * POST /api/workspaces/:id/pages (ty=pdf) — create a PDF reader page.
+ * The PDF file is stored as base64 in the mock world; real backend will
+ * use object storage (Supabase).
+ */
+export async function createPdfPage(
+  wsId: string,
+  parentId: string | null,
+  input: { n: string; pdf: PdfEmbed },
+): Promise<{ id: string; page: PageInfo }> {
+  await delay(200);
+  let id = newPageId();
+  while (PAGES[id]) id = newPageId();
+  PAGES[id] = {
+    t: input.n, ws: wsId, ty: 'pdf', body: '', when: todayLabel(), recent: 'just now',
+    pdf: input.pdf,
+  };
+  const node: TreeNode = { id };
+  const tree = (TREES[wsId] = TREES[wsId] ?? []);
+  if (!parentId || !insertUnder(tree, parentId, node)) tree.push(node);
+  scheduleSave();
+  return { id, page: PAGES[id] };
+}
+
+/**
  * PATCH /api/pages/:id/app — save a micro-app page's registration (0.10.0).
  * The app page's "settings": rename (title = registry name) + the thin
  * embed metadata. Synchronous write like every mock mutation; the tab's
@@ -137,7 +161,8 @@ export async function savePageBody(pageId: string, html: string): Promise<void> 
    with children is never empty: the structure was deliberate.
    0.10.0 — app pages: the "content" of a micro-app page is its embed
    registration, not a body. A REGISTERED app (entry URL set) is never
-   empty; an unregistered one falls back to the Untitled check. */
+   empty; an unregistered one falls back to the Untitled check.
+   PDF pages: a PDF page with an embedded file is never empty. */
 
 /** Is this page an empty shell? Synchronous check against the store. */
 export function pageIsEmpty(pageId: string): boolean {
@@ -145,6 +170,12 @@ export function pageIsEmpty(pageId: string): boolean {
   if (!p) return false;
   if (p.ty === 'app') {
     if (p.app?.url) return false;            // registered app = real content
+    if (hasChildren(TREES[p.ws] ?? [], pageId)) return false;
+    const t = p.t.trim();
+    return t === '' || t.toLowerCase() === 'untitled';
+  }
+  if (p.ty === 'pdf') {
+    if (p.pdf?.fileBase64) return false;     // has embedded PDF = real content
     if (hasChildren(TREES[p.ws] ?? [], pageId)) return false;
     const t = p.t.trim();
     return t === '' || t.toLowerCase() === 'untitled';

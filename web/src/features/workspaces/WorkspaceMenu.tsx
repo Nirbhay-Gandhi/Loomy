@@ -7,7 +7,6 @@
    ============================================================ */
 import { useNavigate } from 'react-router-dom';
 import { useWorkspaces } from './queries';
-import { countApps, countPages } from '../../lib/mockData';
 import { useNewWsForm } from './newWsStore';
 
 interface Props {
@@ -39,8 +38,6 @@ export function WorkspaceMenu({ currentWsId, onDone }: Props) {
 
       {workspaces &&
         Object.entries(workspaces).map(([id, w]) => {
-          const cnt = countPages(id);
-          const apps = countApps(id);
           const cur = currentWsId === id;
           return (
             <button
@@ -53,7 +50,7 @@ export function WorkspaceMenu({ currentWsId, onDone }: Props) {
               </span>
               <div style={{ minWidth: 0, flex: 1 }}>
                 <span style={{ display: 'block' }}>{w.n}</span>
-                <small>{cnt} pages · {apps} app{apps === 1 ? '' : 's'}</small>
+                <small>{w.grp}</small>
               </div>
               {cur && <span className="msr dd-check">check</span>}
             </button>

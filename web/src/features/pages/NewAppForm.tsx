@@ -20,7 +20,9 @@
    ============================================================ */
 import { useEffect, useRef, useState } from 'react';
 import { PAGES } from '../../lib/mockData';
+import { appSource } from '../../lib/appFiles';
 import { toast } from '../../lib/toast';
+import type { AppSource } from '../../types';
 import { useAppForm } from './appFormStore';
 import { useCreateAppPage, useSaveAppSettings } from './queries';
 
@@ -105,6 +107,7 @@ export function NewAppForm() {
 
   /* the form draft — new mode starts empty, edit mode starts from the page */
   const [name, setName] = useState('');
+  const [source, setSource] = useState<AppSource>('url');
   const [url, setUrl] = useState('');
   const [desc, setDesc] = useState('');
   const [host, setHost] = useState('Vercel');
@@ -118,14 +121,17 @@ export function NewAppForm() {
     if (ctx.mode === 'edit') {
       const p = ctx.pageId ? PAGES[ctx.pageId] : null;
       if (!p || p.ty !== 'app') { close(); return; } // page vanished / wrong type — nothing to edit
+      const src = appSource(p.app);
       setName(p.t);
+      setSource(src);
       setUrl(p.app?.url ?? '');
       setDesc(p.app?.desc ?? '');
-      setHost(p.app?.host ?? 'Vercel');
-      setStore(p.app?.store ?? 'Supabase');
-      setTimeout(() => urlRef.current?.focus(), 30);
+      setHost(src === 'url' ? (p.app?.host ?? 'Vercel') : 'Vercel');
+      setStore(p.app?.store ?? (src === 'files' ? 'None' : 'Supabase'));
+      setTimeout(() => (src === 'url' ? urlRef.current : nameRef.current)?.focus(), 30);
     } else {
       setName('');
+      setSource('url');
       setUrl('');
       setDesc('');
       setHost('Vercel');
@@ -146,15 +152,35 @@ export function NewAppForm() {
   if (!ctx) return null;
 
   const chk = urlCheck(url);
-  const canSubmit = name.trim().length > 0 && chk.ok;
+  const canSubmit = name.trim().length > 0 && (source === 'files' || chk.ok);
+
+  const pickSource = (next: AppSource) => {
+    if (next === source) return;
+    setSource(next);
+    if (ctx.mode === 'new') setStore(next === 'files' ? 'None' : 'Supabase');
+    if (next === 'url' && host === 'In-page') setHost('Vercel');
+  };
 
   const submit = () => {
     if (!canSubmit || create.isPending || save.isPending) return;
-    const input = { n: name.trim(), url: chk.url, desc: desc.trim(), host, store };
+    const base = { n: name.trim(), desc: desc.trim(), store };
     if (isNew) {
-      create.mutate({ wsId: ctx.wsId!, parentId: ctx.parentId ?? null, ...input });
+      if (source === 'files') {
+        create.mutate({
+          wsId: ctx.wsId!, parentId: ctx.parentId ?? null, subspaceId: ctx.subspaceId, ...base,
+          source: 'files', url: '', host: 'In-page',
+        });
+      } else {
+        create.mutate({
+          wsId: ctx.wsId!, parentId: ctx.parentId ?? null, subspaceId: ctx.subspaceId, ...base,
+          source: 'url', url: chk.url, host,
+        });
+      }
     } else if (editPage) {
-      save.mutate({ pageId: ctx.pageId!, wsId: editPage.ws, ...input });
+      save.mutate({
+        pageId: ctx.pageId!, wsId: editPage.ws, ...base,
+        source, url: source === 'url' ? chk.url : '', host: source === 'url' ? host : 'In-page',
+      });
     }
   };
 
@@ -178,7 +204,11 @@ export function NewAppForm() {
               <span className="msr">auto_awesome</span>
               <div>
                 <b>From prompt to page</b>
-                <small>Generate with any LLM &rarr; deploy the index.html it returns on its own origin &rarr; register the entry URL here.</small>
+                <small>
+                  {source === 'url'
+                    ? 'Generate with any LLM → deploy the index.html it returns on its own origin → register the entry URL here.'
+                    : 'Generate with any LLM → paste or import its index.html in App files → it runs right here in the sandbox.'}
+                </small>
               </div>
               <button
                 className="btn-sub"
@@ -203,21 +233,35 @@ export function NewAppForm() {
           />
         </div>
 
-        <div className="m-lbl">Entry URL</div>
-        <div className="m-field">
-          <input
-            ref={urlRef}
-            placeholder="https://your-app.vercel.app"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') submit(); }}
-          />
+        <div className="m-lbl">Source</div>
+        <div className="m-seg" role="group" aria-label="App source">
+          <button type="button" className={source === 'url' ? 'on' : ''} onClick={() => pickSource('url')}>
+            Hosted URL
+          </button>
+          <button type="button" className={source === 'files' ? 'on' : ''} onClick={() => pickSource('files')}>
+            In-page files
+          </button>
         </div>
-        {chk.hint && (
-          <div className={'m-hint ' + (chk.ok ? (chk.warn ? 'warn' : 'ok') : 'err')}>
-            <span className="msr xs">{chk.ok ? (chk.warn ? 'warning' : 'check_circle') : 'error'}</span>
-            {chk.hint}
-          </div>
+
+        {source === 'url' && (
+          <>
+            <div className="m-lbl">Entry URL</div>
+            <div className="m-field">
+              <input
+                ref={urlRef}
+                placeholder="https://your-app.vercel.app"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') submit(); }}
+              />
+            </div>
+            {chk.hint && (
+              <div className={'m-hint ' + (chk.ok ? (chk.warn ? 'warn' : 'ok') : 'err')}>
+                <span className="msr xs">{chk.ok ? (chk.warn ? 'warning' : 'check_circle') : 'error'}</span>
+                {chk.hint}
+              </div>
+            )}
+          </>
         )}
 
         <div className="m-lbl">
@@ -232,28 +276,47 @@ export function NewAppForm() {
           />
         </div>
 
-        <div className="m-grid2">
-          <div>
-            <div className="m-lbl">Hosting</div>
-            <div className="m-field">
-              <select value={host} onChange={(e) => setHost(e.target.value)}>
-                {HOSTS.map((h) => <option key={h} value={h}>{h}</option>)}
-              </select>
+        {source === 'url' ? (
+          <div className="m-grid2">
+            <div>
+              <div className="m-lbl">Hosting</div>
+              <div className="m-field">
+                <select value={host} onChange={(e) => setHost(e.target.value)}>
+                  {HOSTS.map((h) => <option key={h} value={h}>{h}</option>)}
+                </select>
+              </div>
+            </div>
+            <div>
+              <div className="m-lbl">Storage</div>
+              <div className="m-field">
+                <select value={store} onChange={(e) => setStore(e.target.value)}>
+                  {STORES.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </div>
             </div>
           </div>
-          <div>
-            <div className="m-lbl">Storage</div>
+        ) : (
+          <>
+            <div className="m-lbl">
+              Storage <span className="opt-tag">used by your app&rsquo;s code</span>
+            </div>
             <div className="m-field">
               <select value={store} onChange={(e) => setStore(e.target.value)}>
                 {STORES.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             </div>
-          </div>
-        </div>
+          </>
+        )}
 
         <div className="m-note">
           <span className="msr xs">shield</span>
-          Runs in a sandboxed iframe on a separate origin — it never sees your Loomy data or credentials.
+          {source === 'url'
+            ? 'Runs in a sandboxed iframe on a separate origin — it never sees your Loomy data or credentials.'
+            : `Runs in an opaque-origin sandbox — no Loomy DOM, cookies or data access. ${
+                isNew
+                  ? 'Starter files (index.html, styles.css, app.js) are created and App files opens next.'
+                  : 'Manage its HTML, CSS, JS, JSON and SVG files in App files.'
+              }`}
         </div>
 
         <div className="m-act">

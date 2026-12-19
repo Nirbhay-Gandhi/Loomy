@@ -61,15 +61,12 @@ function dragButton(editor: LoomyEditorInstance): HTMLElement | null {
   return scope.querySelector<HTMLElement>(".bn-side-menu .bn-button");
 }
 
-const msr = (name: string) => <span className="msr le-dhm-ico">{name}</span>;
-
-/** One custom row of the drag-handle dropdown. */
+/** One custom row of the drag-handle dropdown. Stock items are plain text,
+    so the insert actions use exactly the same markup (no mismatched icon). */
 function DragHandleAction({
-  icon,
   label,
   onClick,
 }: {
-  icon: string;
   label: string;
   onClick: () => void;
 }) {
@@ -77,11 +74,10 @@ function DragHandleAction({
   if (!components) return null;
   return (
     <components.Generic.Menu.Item
-      className="bn-menu-item le-dhm-item"
+      className="bn-menu-item"
       onClick={onClick}
     >
-      {msr(icon)}
-      <span className="le-dhm-label">{label}</span>
+      {label}
     </components.Generic.Menu.Item>
   );
 }
@@ -103,9 +99,9 @@ function AddBlockItem({ pos }: { pos: "before" | "after" }) {
     }
   };
   return pos === "before" ? (
-    <DragHandleAction icon="arrow_upward" label="Add block above" onClick={add} />
+    <DragHandleAction label="Add block above" onClick={add} />
   ) : (
-    <DragHandleAction icon="arrow_downward" label="Add block below" onClick={add} />
+    <DragHandleAction label="Add block below" onClick={add} />
   );
 }
 

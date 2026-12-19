@@ -1,0 +1,157 @@
+@font-face {
+  font-family: 'DejaVu Sans';
+  src: url('../assets/fonts/DejaVuSans.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  font-family: "Segoe UI Variable", "Segoe UI", Inter, system-ui, -apple-system, BlinkMacSystemFont,
+    "Helvetica Neue", Arial, sans-serif;
+  color-scheme: dark;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  --font-ui: "Segoe UI Variable", "Segoe UI", Inter, system-ui, -apple-system, BlinkMacSystemFont,
+    "Helvetica Neue", Arial, sans-serif;
+  --accent: #a8c7fa;
+  --accent-strong: #8ab4f8;
+  --accent-ink: #13263e;
+  --toolbar-bg: #2b3037;
+  --toolbar-border: #1b1f25;
+  --workspace-bg: #555b64;
+  --danger: #ffb4ab;
+  --success: #8ed8ad;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  min-width: 320px;
+  overflow: hidden;
+  background: var(--workspace-bg);
+  color: #eef2f7;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: rgba(168, 199, 250, 0.38);
+}
+
+.sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+.file-input-hidden {
+  position: fixed !important;
+  left: -9999px !important;
+  top: 0 !important;
+  width: 1px !important;
+  height: 1px !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.app-root {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.app-alert {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 500;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: min(calc(100vw - 32px), 560px);
+  padding: 11px 12px 11px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 156, 147, 0.5);
+  background: #352021;
+  color: #ffd8d4;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.app-alert > svg {
+  flex: none;
+  margin-top: 1px;
+  color: #ffb4ab;
+}
+
+.app-alert > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-alert--saved {
+  border-color: rgba(126, 201, 163, 0.4);
+  background: #1d302a;
+  color: #d5f4e3;
+}
+
+.app-alert__close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -2px -2px -2px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: #ffd8d4;
+  background: transparent;
+  cursor: pointer;
+}
+
+.app-alert__close:hover {
+  background: rgba(255, 255, 255, 0.1);
+}

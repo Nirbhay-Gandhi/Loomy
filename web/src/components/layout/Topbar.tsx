@@ -11,8 +11,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useMatch } from 'react-router-dom';
 import { CreateMenu } from './CreateMenu';
 import { WorkspaceMenu } from '../../features/workspaces/WorkspaceMenu';
+import { useNewWsForm } from '../../features/workspaces/newWsStore';
 import { resetDemoWorld } from '../../lib/persist';
 import { toast } from '../../lib/toast';
+import { useSubspaceUi } from '../../features/subspaces/subspaceUiStore';
 
 /** Transparent full-screen layer that closes a dropdown when you
     click anywhere outside it (React way of doing the prototype's
@@ -29,12 +31,15 @@ export function Topbar() {
      pageId (or null on the workspace home) feeds the Create menu so a
      new page is created as a CHILD of the page you're on. */
   const match = useMatch('/w/:wsId/:pageId?');
-  const wsId = match?.params.wsId ?? null;
+  const subspaceMatch = useMatch('/w/:wsId/s/:subspaceId');
+  const wsId = match?.params.wsId ?? subspaceMatch?.params.wsId ?? null;
   const pageId = match?.params.pageId ?? null;
   const view = wsId ? ('ws' as const) : ('home' as const);
   const [wsOpen, setWsOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [acctOpen, setAcctOpen] = useState(false);
+  const openNewSubspace = useSubspaceUi((s) => s.openNewSubspace);
+  const openNewWsForm = useNewWsForm((s) => s.openNewWsForm);
   const searchRef = useRef<HTMLInputElement>(null);
 
   /* Ctrl+K focuses the global search, like the prototype */
@@ -151,8 +156,14 @@ export function Topbar() {
         </div>
 
         <div className="create-split">
-          <button className="btn-create" onClick={() => setCreateOpen((v) => !v)}>
-            <span className="msr">add</span>Create
+          <button
+            className="btn-create"
+            onClick={() => {
+              if (wsId) openNewSubspace(wsId);
+              else openNewWsForm();
+            }}
+          >
+            <span className="msr">add</span>{wsId ? 'Create subspace' : 'Create Workspace'}
           </button>
           <button
             className="btn-create-more"

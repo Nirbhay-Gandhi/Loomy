@@ -20,21 +20,39 @@ import { discardPageIfEmpty } from '../pages/queries';
 import { PageView } from '../pages/PageView';
 import { TabStrip } from '../tabs/TabStrip';
 import { useTabs } from '../tabs/store';
-import { PAGES } from '../../lib/mockData';
+import { pageIcon, pageIconCls, PAGES } from '../../lib/mockData';
+import { useSplitEditor } from '../tabs/splitStore';
 import { toast } from '../../lib/toast';
 import { WelcomePage } from './WelcomePage';
 import { useWorkspaceTree, useWorkspaces } from './queries';
+import { SubspacesHome } from '../subspaces/SubspacesHome';
+import {
+  filterTreeForSubspace,
+  GENERAL_SUBSPACE_ID,
+  getPageSubspaceId,
+  getSubspace,
+  subspacePath,
+  useSubspaces,
+} from '../../lib/subspaces';
 
 interface Props {
   wsId: string;
 }
 
 export function WorkspaceView({ wsId }: Props) {
-  const { pageId } = useParams();
+  const { pageId, subspaceId } = useParams();
   const navigate = useNavigate();
   const wsQ = useWorkspaces();
   const workspaces = wsQ.data;
   const treeQ = useWorkspaceTree(wsId);
+  const explicitSpaces = useSubspaces(wsId);
+  const hasSubspaces = explicitSpaces.length > 0;
+  const validSubspaceId = subspaceId && (
+    subspaceId === GENERAL_SUBSPACE_ID || explicitSpaces.some((space) => space.id === subspaceId)
+  ) ? subspaceId : null;
+  const splitPageId = useSplitEditor((s) => s.pageId);
+  const openSplit = useSplitEditor((s) => s.openSplit);
+  const closeSplit = useSplitEditor((s) => s.closeSplit);
 
   const pruneTo = useTabs((s) => s.pruneTo);
   const ensureOpen = useTabs((s) => s.ensureOpen);
@@ -116,6 +134,35 @@ export function WorkspaceView({ wsId }: Props) {
     [],
   );
 
+  /* Unknown subspace deep link → parent Home (never a wrong/empty space). */
+  useEffect(() => {
+    if (!subspaceId || validSubspaceId || !workspaces?.[wsId]) return;
+    toast('That subspace link is no longer valid — opened the workspace home', 'link_off');
+    navigate(`/w/${wsId}`, { replace: true });
+  }, [subspaceId, validSubspaceId, workspaces, wsId, navigate]);
+
+  /* Split is session-only and scoped to this workspace. Home closes it;
+      opening the right page on the left swaps the previous main page right
+      instead of ever showing the same page twice. */
+  useEffect(() => { closeSplit(); }, [wsId, closeSplit]);
+  const previousMainRef = useRef<string | null>(pageId ?? null);
+  useEffect(() => {
+    if (!pageId) {
+      closeSplit();
+      previousMainRef.current = null;
+      return;
+    }
+    if (splitPageId === pageId) {
+      const previous = previousMainRef.current;
+      if (previous && previous !== pageId && PAGES[previous]) openSplit(previous);
+      else closeSplit();
+    }
+    previousMainRef.current = pageId;
+  }, [pageId, splitPageId, openSplit, closeSplit]);
+  useEffect(() => {
+    if (splitPageId && (!PAGES[splitPageId] || PAGES[splitPageId].ws !== wsId)) closeSplit();
+  }, [splitPageId, wsId, closeSplit]);
+
   const ws = workspaces?.[wsId];
   if (!ws) {
     /* The URL promises a workspace; the workspace list is still arriving
@@ -130,19 +177,65 @@ export function WorkspaceView({ wsId }: Props) {
     );
   }
 
+  const pageSpaceId = pageId ? getPageSubspaceId(wsId, pageId) : null;
+  const activeSpaceId = validSubspaceId ?? (hasSubspaces ? pageSpaceId : null);
+  const activeSpace = activeSpaceId ? getSubspace(wsId, activeSpaceId) : null;
+  const fullTree = treeQ.data ?? [];
+  const visibleTree = activeSpaceId ? filterTreeForSubspace(fullTree, wsId, activeSpaceId) : fullTree;
+  const showSidebar = !!pageId || !!validSubspaceId || !hasSubspaces;
+  const sidebarHome = activeSpaceId ? subspacePath(wsId, activeSpaceId) : `/w/${wsId}`;
+  const splitPage = splitPageId ? PAGES[splitPageId] : null;
+  const splitTree = splitPageId && hasSubspaces
+    ? filterTreeForSubspace(fullTree, wsId, getPageSubspaceId(wsId, splitPageId))
+    : visibleTree;
+  const pageContent = pageId ? (
+    <PageView key={pageId} ws={ws} wsId={wsId} pageId={pageId} tree={visibleTree} />
+  ) : validSubspaceId && activeSpace ? (
+    <WelcomePage ws={ws} tree={visibleTree} subspace={activeSpace} />
+  ) : hasSubspaces ? (
+    <SubspacesHome ws={ws} />
+  ) : (
+    <WelcomePage ws={ws} tree={fullTree} />
+  );
+
   return (
     <>
-      {/* activePageId highlights the open page's row in the tree */}
-      <Sidebar ws={ws} tree={treeQ.data ?? []} activePageId={pageId ?? null} />
+      {/* Parent Home becomes subspace tickets only after the first explicit
+          subspace. Subspace homes and open pages get the filtered sidebar. */}
+      {showSidebar && (
+        <Sidebar
+          ws={ws}
+          tree={visibleTree}
+          activePageId={pageId ?? null}
+          homePath={sidebarHome}
+          contextName={activeSpace?.name}
+          subspaceMode={hasSubspaces || !!validSubspaceId}
+          subspaceId={activeSpaceId ?? undefined}
+        />
+      )}
       <div className="wsmain">
         <TabStrip wsId={wsId} />
-        <div className="ed-scroll">
-          {pageId ? (
-            <PageView key={pageId} ws={ws} wsId={wsId} pageId={pageId} tree={treeQ.data ?? []} />
-          ) : (
-            <WelcomePage ws={ws} tree={treeQ.data ?? []} />
-          )}
-        </div>
+        {splitPage ? (
+          <div className="editor-split">
+            <div className="editor-pane main-pane">
+              <div className="ed-scroll">{pageContent}</div>
+            </div>
+            <div className="editor-pane side-pane">
+              <div className="split-pane-bar">
+                <span className={'msr ico ' + pageIconCls(splitPage)}>{pageIcon(splitPage)}</span>
+                <span className="split-pane-title">{splitPage.t}</span>
+                <button className="icon-btn" type="button" data-tip="Close split view" aria-label="Close split view" onClick={closeSplit}>
+                  <span className="msr">close</span>
+                </button>
+              </div>
+              <div className="ed-scroll">
+                <PageView key={`split-${splitPageId}`} ws={ws} wsId={wsId} pageId={splitPageId!} tree={splitTree} />
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="ed-scroll">{pageContent}</div>
+        )}
       </div>
     </>
   );

@@ -6,28 +6,29 @@
    ============================================================ */
 import { useNavigate } from 'react-router-dom';
 import type { TreeNode, Workspace } from '../../types';
-import { countApps, countPages, pageIcon, pageIconCls, PAGES } from '../../lib/mockData';
+import { normKid, pageIcon, pageIconCls, PAGES } from '../../lib/mockData';
+import { appSource } from '../../lib/appFiles';
 
 interface Props {
   ws: Workspace;
   tree: TreeNode[];
+  /** Present on a filtered subspace home; absent for the original
+      single-workspace home before any explicit subspace exists. */
+  subspace?: { id: string; name: string };
 }
 
-export function WelcomePage({ ws, tree }: Props) {
+export function WelcomePage({ ws, tree, subspace }: Props) {
   const navigate = useNavigate();
-  const cnt = countPages(ws.id);
-  const apps = countApps(ws.id);
 
   /* top-level pages as cards */
   const cards = tree.map((n) => {
     const p = PAGES[n.id];
     if (!p) return null;
-    const kids = n.kids?.length ?? 0;
     const sub = p.ty === 'app'
-      ? 'Own storage container'
-      : kids > 0
-        ? `${kids} child page${kids > 1 ? 's' : ''}`
-        : 'Note page';
+      ? appSource(p.app) === 'files'
+        ? 'In-page sandbox app'
+        : 'Own storage container'
+      : 'Note page';
     return (
       <button
         key={n.id}
@@ -44,9 +45,15 @@ export function WelcomePage({ ws, tree }: Props) {
     );
   });
 
-  /* recently edited pages of THIS workspace */
+  /* recently edited pages of THIS workspace/subspace */
+  const visibleIds = new Set<string>();
+  const collect = (nodes: TreeNode[]) => nodes.forEach((n) => {
+    visibleIds.add(n.id);
+    if (n.kids?.length) collect(n.kids.map(normKid));
+  });
+  if (subspace) collect(tree);
   const recent = Object.entries(PAGES)
-    .filter(([, p]) => p.ws === ws.id && p.recent)
+    .filter(([id, p]) => p.ws === ws.id && p.recent && (!subspace || visibleIds.has(id)))
     .map(([id, p]) => (
       <button
         key={p.t}
@@ -62,10 +69,10 @@ export function WelcomePage({ ws, tree }: Props) {
   return (
     <div className="doc">
       <div className="doc-headline">
-        <h1 className="doc-title">Welcome to {ws.n}</h1>
+        <h1 className="doc-title">{subspace ? subspace.name : `Welcome to ${ws.n}`}</h1>
         <div className="head-meta">
           <span className="head-by">
-            <b>Created by You</b> on {ws.when} · {cnt} pages · {apps} app{apps === 1 ? '' : 's'}
+            {subspace ? <>{ws.n} · Subspace</> : <><b>Created by You</b> on {ws.when}</>}
           </span>
         </div>
       </div>

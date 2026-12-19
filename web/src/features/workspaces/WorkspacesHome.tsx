@@ -7,7 +7,7 @@
 import { Fragment } from 'react';
 import { WorkspaceCard } from './WorkspaceCard';
 import { useWorkspaces } from './queries';
-import { countApps, countPages, HOME_GROUPS } from '../../lib/mockData';
+import { HOME_GROUPS } from '../../lib/mockData';
 import { toast } from '../../lib/toast';
 import { useNewWsForm } from './newWsStore';
 
@@ -23,8 +23,6 @@ export function WorkspacesHome({ onEnterWs }: Props) {
   if (isLoading || !workspaces) return <div className="home-in" />;
 
   const all = Object.values(workspaces);
-  const totP = all.reduce((a, w) => a + countPages(w.id), 0);
-  const totA = all.reduce((a, w) => a + countApps(w.id), 0);
 
   /* group cards, drop empty groups — the three known groups in their
      fixed order first, then any unknown group in first-seen order (the
@@ -44,8 +42,6 @@ export function WorkspacesHome({ onEnterWs }: Props) {
           <div className="hh-sub">Good evening. Pick up where you left off.</div>
         </div>
         <div className="v-head-r">
-          <span className="chip"><span className="msr">description</span>{totP} pages</span>
-          <span className="chip"><span className="msr">code</span>{totA} apps</span>
           <button
             className="btn-pri"
             onClick={openNewWs}

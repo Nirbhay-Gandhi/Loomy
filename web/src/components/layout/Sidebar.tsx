@@ -1,7 +1,7 @@
 /* ============================================================
    Sidebar.tsx — workspace sidebar.
-   Workspace header (avatar, name, star, switch menu) · quick nav
-   (Home / Analytics) · page tree · footer (Add page, collapse).
+   Workspace header (avatar, name, star, switch menu) · Home ·
+   page tree · footer (Add page, collapse).
 
    Tree rows + Add page are wired to the router:
      • clicking a row navigates to /w/:wsId/:pageId, which opens
@@ -16,8 +16,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { WorkspaceMenu } from '../../features/workspaces/WorkspaceMenu';
-import { useCreateNotePage } from '../../features/pages/queries';
-import { ancestorsOf, countApps, countPages, normKid, pageIcon, pageIconCls, PAGES } from '../../lib/mockData';
+import { SubspaceMenu } from '../../features/subspaces/SubspaceMenu';
+import { useSubspacePageCreation } from '../../features/subspaces/useSubspacePageCreation';
+import { ancestorsOf, normKid, pageIcon, pageIconCls, PAGES } from '../../lib/mockData';
 import { toast } from '../../lib/toast';
 import type { TreeNode, Workspace } from '../../types';
 
@@ -26,6 +27,14 @@ interface Props {
   tree: TreeNode[];
   /** Page open in the URL right now — its tree row gets the highlight. */
   activePageId: string | null;
+  /** Home destination (parent or current subspace). */
+  homePath?: string;
+  /** Optional current-subspace label under the workspace name. */
+  contextName?: string;
+  /** Use the subspace switcher instead of the parent-workspace switcher. */
+  subspaceMode?: boolean;
+  /** Current subspace id for the switcher's checkmark. */
+  subspaceId?: string;
 }
 
 /* ---- helpers ------------------------------------------------ */
@@ -62,6 +71,23 @@ function TreeRow({
   const hasKids = !!node.kids?.length;
   const open = hasKids && expanded.has(node.id);
 
+  const handleDragStart = (e: React.DragEvent<HTMLDivElement>) => {
+    e.dataTransfer.effectAllowed = 'copy';
+    // Store page info for drop target (tab strip)
+    e.dataTransfer.setData('application/x-loomy-page', JSON.stringify({
+      pageId: node.id,
+      wsId: wsId,
+      title: p.t,
+      icon: pageIcon(p),
+      iconCls: pageIconCls(p),
+    }));
+    e.currentTarget.classList.add('dragging');
+  };
+
+  const handleDragEnd = (e: React.DragEvent<HTMLDivElement>) => {
+    e.currentTarget.classList.remove('dragging');
+  };
+
   return (
     <>
       <div
@@ -69,6 +95,9 @@ function TreeRow({
         data-page={node.id}
         title={p.t}
         onClick={() => navigate(`/w/${wsId}/${node.id}`)}
+        draggable={true}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
       >
         <span
           className={'msr chev' + (hasKids ? '' : ' hid')}
@@ -106,7 +135,7 @@ function TreeRow({
    icon rail (labels hide, icons centre); double-click resets it. */
 const GRIP = { min: 56, max: 280, rail: 72 };
 
-export function Sidebar({ ws, tree, activePageId }: Props) {
+export function Sidebar({ ws, tree, activePageId, homePath, contextName, subspaceMode, subspaceId }: Props) {
   const navigate = useNavigate();
   const [dropOpen, setDropOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -172,9 +201,6 @@ export function Sidebar({ ws, tree, activePageId }: Props) {
     });
   };
 
-  const cnt = countPages(ws.id);
-  const apps = countApps(ws.id);
-
   return (
     <>
       <aside className={'sidebar' + (collapsed ? ' hide' : '') + (rail ? ' rail' : '')} ref={sbRef}>
@@ -184,8 +210,8 @@ export function Sidebar({ ws, tree, activePageId }: Props) {
             <span className="msr">{ws.ic}</span>
           </div>
           <div className="ws-title">
-            <b>{ws.n}</b>
-            <small><span className="msr xs">description</span>{cnt} pages · {apps} app{apps === 1 ? '' : 's'}</small>
+            <b>{contextName ?? ws.n}</b>
+            {contextName && <small>in {ws.n}</small>}
           </div>
           <button
             className="star"
@@ -198,10 +224,18 @@ export function Sidebar({ ws, tree, activePageId }: Props) {
             <>
               <div className="pop-backdrop" onClick={(e) => { e.stopPropagation(); setDropOpen(false); }} />
               <div className="ws-drop open" onClick={(e) => e.stopPropagation()}>
-                <WorkspaceMenu
-                  currentWsId={ws.id}
-                  onDone={() => setDropOpen(false)}
-                />
+                {subspaceMode ? (
+                  <SubspaceMenu
+                    ws={ws}
+                    currentSubspaceId={subspaceId}
+                    onDone={() => setDropOpen(false)}
+                  />
+                ) : (
+                  <WorkspaceMenu
+                    currentWsId={ws.id}
+                    onDone={() => setDropOpen(false)}
+                  />
+                )}
               </div>
             </>
           )}
@@ -213,16 +247,9 @@ export function Sidebar({ ws, tree, activePageId }: Props) {
           <button
             className={'wsnav-row' + (activePageId ? '' : ' active')}
             title="Workspace home"
-            onClick={() => navigate(`/w/${ws.id}`)}
+            onClick={() => navigate(homePath ?? `/w/${ws.id}`)}
           >
             <span className="msr">home</span><span className="wn-t">Home</span>
-          </button>
-          <button
-            className="wsnav-row"
-            title="Analytics"
-            onClick={() => toast('Workspace analytics — later iteration', 'insights')}
-          >
-            <span className="msr">insights</span><span className="wn-t">Analytics</span>
           </button>
         </nav>
 
@@ -297,9 +324,9 @@ export function Sidebar({ ws, tree, activePageId }: Props) {
     (the topbar Create button and the tab-strip + are the contextual
     ones — they create under the page you're viewing). */
 function SidebarAddPage({ wsId }: { wsId: string }) {
-  const create = useCreateNotePage();
+  const { createNotePage } = useSubspacePageCreation();
   return (
-    <button className="sfoot-btn" onClick={() => create.mutate({ wsId, parentId: null })}>
+    <button className="sfoot-btn" onClick={() => createNotePage(wsId, null)}>
       <span className="msr">add</span><span className="sf-t">Add page</span>
     </button>
   );

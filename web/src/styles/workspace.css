@@ -2,7 +2,7 @@
    workspace.css — the main content area of a workspace
    Currently: the workspace welcome page (doc headline, welcome
    panel, page cards, recent activity) + the VS Code-style tab
-   strip, breadcrumbs and editor bar (CSS from the prototype).
+   strip, compact page chrome and shared page-actions menu.
    ============================================================ */
 .wsmain {
   flex: 1; min-width: 0; display: flex; flex-direction: column;
@@ -31,25 +31,58 @@
 /* ---------- compact page headline: title + byline on ONE row ---------- */
 .doc-headline {
   display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap;
-  border-bottom: 1px solid var(--border-soft); padding-bottom: 12px; margin-bottom: 20px;
+  border-bottom: 0; padding-bottom: 12px; margin-bottom: 20px;
 }
 .doc-title {
+  font-family: var(--page-font, var(--ui));
   font-size: 29px; font-weight: 700; letter-spacing: -.012em;
   line-height: 1.22; color: var(--text); padding: 2px 0; min-height: 38px;
 }
 /* title fills the row so the byline is pushed to the right edge */
 .doc-headline .doc-title { flex: 1 1 auto; min-width: 200px }
 .doc-title:where([contenteditable="true"]):focus {
-  /* 0.9.1: the UA contenteditable focus ring showed as a hard black
-     rectangle around the title — killed; the prototype's blue underline
-     (below) is the only focus affordance. */
-  outline: none;
-  box-shadow: inset 0 -2px 0 0 var(--link);
+  outline: none; /* no black UA ring and no blue title underline */
 }
+/* first-edit placeholder: real empty content, hidden as soon as the title
+   receives focus; if left empty it returns on blur (never saved as text). */
+.doc-title[contenteditable="true"][data-placeholder]:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-3); font-weight: 500; pointer-events: none;
+}
+.doc-title[contenteditable="true"][data-placeholder]:empty:focus::before { content: '' }
 .head-meta { display: flex; align-items: center; gap: 10px; padding-bottom: 4px; white-space: nowrap }
 .head-by { font-size: 12.25px; color: var(--text-3) }
 .head-by b { font-weight: 600; color: var(--text-2) }
 .head-acts { display: flex; gap: 2px; align-items: center }
+
+/* ---------- shared page-actions menu (notes + app embed headers) ---------- */
+.page-actions { position: relative; display: inline-flex; flex-shrink: 0 }
+.page-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 70;
+  width: 260px; max-height: min(460px, calc(100vh - 90px)); overflow-y: auto;
+  padding: 6px; background: #fff; border: 1px solid var(--border);
+  border-radius: var(--r-m); box-shadow: var(--sh-pop);
+}
+.pm-meta {
+  display: grid; gap: 3px; padding: 7px 9px 9px; margin-bottom: 5px;
+  border-bottom: 1px solid var(--border-soft); color: var(--text-3);
+  font-size: 11px; font-weight: 400; line-height: 1.45; overflow-wrap: anywhere;
+}
+.pm-meta b { color: var(--text-2); font-weight: 600 }
+.pm-item {
+  display: flex; align-items: center; gap: 9px; width: 100%; min-height: 33px;
+  padding: 7px 9px; border-radius: var(--r-s); color: var(--text);
+  background: transparent; font-size: 12.75px; font-weight: 500;
+  line-height: 1.35; text-align: left; text-decoration: none; cursor: pointer;
+}
+.pm-item:hover { background: var(--hover); text-decoration: none }
+.pm-item > .msr { flex-shrink: 0; font-size: 17px; color: var(--text-3) }
+.pm-item .pm-label { flex: 1; min-width: 0 }
+.pm-item .pm-check { margin-left: auto; color: var(--link); font-size: 16px }
+.pm-item.danger, .pm-item.danger > .msr { color: var(--bad) }
+.pm-item.danger:hover { background: var(--bad-bg) }
+.pm-div { height: 1px; margin: 6px 4px; background: var(--border-soft) }
+
 .act-btn {
   display: inline-flex; align-items: center; gap: 6px; height: 30px;
   padding: 0 10px; border-radius: var(--r-s); font-size: 12.25px;
@@ -106,37 +139,22 @@
 .rrow b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .rrow small { margin-left: auto; color: var(--text-3); font-size: 11px; white-space: nowrap; flex-shrink: 0 }
 
-/* ---------- 0.9.1: frozen headline — never scrolls away ----------
-   VIEW mode: the headline row (title + byline + actions) pins to the
-   top of the scroll area, Confluence-style; body content slides under
-   it (opaque bg + z-index keep it clean). EDIT mode: the whole crumb+
-   title block (.le-doc-edit) pins, and the editor's own sticky toolbar
-   docks below it via --le-head-h (measured live in PageView, fallback
-   88px). The module's toolbar keeps its own design; only its sticky
-   offset is adapted to the frozen host header. */
+/* ---------- frozen page chrome ----------
+   VIEW mode: the compact headline (title + Edit + ⋯) pins to the top of
+   the scroll area. EDIT mode: the editor's formatting toolbar comes FIRST
+   and pins at top:0; the editable title follows it in normal flow. */
 .doc:not(.le-doc-edit) > .doc-headline {
   position: sticky; top: 0; z-index: 45; background: var(--bg);
   padding-top: 8px; /* breathing room once stuck to the top edge */
 }
 .doc.le-doc-edit {
-  position: sticky; top: 0; z-index: 45; background: var(--bg);
-  padding-bottom: 0; /* host layout (0.9.0): .doc's bottom padding is dropped
-     so it never doubles with the editor's own scroll padding */
+  padding-top: 8px; /* tighter tab strip → toolbar → title rhythm in edit mode */
+  padding-bottom: 0; /* the editor supplies its own bottom scroll padding */
 }
-.doc.le-doc-edit + .loomy-editor .le-toolbar-wrap { top: var(--le-head-h, 88px) }
 .doc.le-doc-edit .doc-headline { margin-bottom: 4px }
 
-/* ---------- breadcrumbs (Confluence pattern: above the title) ---------- */
-.crumbs { display: flex; align-items: center; gap: 4px; font-size: 12px; margin-bottom: 6px; flex-wrap: wrap }
-.crumbs .ws-avatar { width: 17px; height: 17px; border-radius: 4px }
-.crumbs .ws-avatar .msr { font-size: 10px }
-.crumbs a, .crumbs .crumb-link { color: var(--link); cursor: pointer; border-radius: 3px; padding: 1px 3px }
-.crumbs a:hover, .crumbs .crumb-link:hover { text-decoration: underline; background: var(--blue-bg) }
-.crumbs .msr.sep { font-size: 14px; color: var(--text-3); margin: 0 -1px }
-.crumbs .cur { color: var(--text-2); font-weight: 600; padding: 1px 3px }
-
 /* ---------- VS Code-style multi-tab strip (minimal: white, no grey bar) ---------- */
-.tabstrip { display: none; flex-shrink: 0; height: 34px; background: var(--bg) }
+.tabstrip { display: none; position: relative; flex-shrink: 0; height: 34px; background: var(--bg) }
 .tabstrip.on { display: flex }
 .tabs-scroll {
   display: flex; align-items: stretch; flex: 1; min-width: 0;
@@ -167,12 +185,81 @@
 .mt-close .msr { font-size: 15px }
 .mt-close:hover { background: var(--border-soft); color: var(--text) }
 .mtab:hover .mt-close, .mtab.active .mt-close { visibility: visible; opacity: 1 }
+
+.mt-split {
+  width: 21px; height: 21px; border-radius: 5px; display: grid; place-items: center;
+  color: var(--text-3); flex-shrink: 0; margin-left: 1px;
+  visibility: hidden; opacity: 0; transition: opacity .12s, visibility .12s;
+}
+.mt-split .msr { font-size: 14px }
+.mtab:hover .mt-split, .mtab.active .mt-split { visibility: visible; opacity: 1 }
+.mt-split:hover { background: var(--border-soft); color: var(--text) }
+.tt-btn.on { background: var(--blue-bg); color: var(--link) }
+
+/* VS Code-style split editor: main URL page on the left, one secondary pane */
+.editor-split { flex: 1; min-height: 0; display: flex }
+.editor-pane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column }
+.editor-pane + .editor-pane { border-left: 1px solid var(--border) }
+.split-pane-bar {
+  height: 34px; flex-shrink: 0; display: flex; align-items: center; gap: 7px;
+  padding: 0 7px 0 12px; background: var(--bg-sub); border-bottom: 1px solid var(--border-soft);
+}
+.split-pane-bar .ico { font-size: 16px; color: var(--text-3) }
+.split-pane-title {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--text-2); font-size: 12px; font-weight: 600;
+}
+.split-pane-bar .icon-btn { width: 24px; height: 24px; margin-left: auto }
+.split-pane-bar .icon-btn .msr { font-size: 15px }
+
+/* tab drag-and-drop reordering */
+.mtab.dragging {
+  opacity: 0.4;
+  background: var(--hover);
+  box-shadow: var(--sh-pop);
+  /* No z-index boost — the dragged tab must not block drop events on other tabs */
+}
+.mtab.drag-over {
+  background: var(--blue-bg);
+  /* No borders - they cause width shifts. Background highlight is enough. */
+}
+
+/* sidebar drop zone highlight */
+.tabs-scroll.sidebar-drag-over {
+  background: var(--blue-bg);
+  border: 2px dashed var(--link);
+  border-radius: var(--r-m);
+  outline: none;
+}
+
+/* the breadcrumb path moved here: a delayed hover popover, portalled out of
+   the horizontally clipped tab scroller (TabStrip waits two seconds) */
+.mt-path-tip {
+  position: fixed; z-index: 75; display: flex; align-items: center;
+  gap: 9px; width: max-content; max-width: min(560px, calc(100vw - 16px));
+  padding: 5px 6px 5px 10px; border-radius: var(--r-m);
+  background: #2c3e5d; color: #fff; box-shadow: var(--sh-pop);
+  font-size: 11.5px; font-weight: 500; line-height: 1.45; pointer-events: auto;
+}
+.mt-path-text { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; min-width: 0 }
+.mt-path-tip .msr { font-size: 14px; opacity: .7 }
+.mt-path-tip .cur { font-weight: 650 }
+.mt-path-copy {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  flex-shrink: 0; min-height: 25px; padding: 3px 7px; border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, .24); background: rgba(255, 255, 255, .1);
+  color: #fff; font-size: 10.5px; font-weight: 650; white-space: nowrap; cursor: pointer;
+}
+.mt-path-copy:hover { background: rgba(255, 255, 255, .2) }
+.mt-path-copy .msr { font-size: 13px; opacity: 1 }
+.mt-path-copy.copied { border-color: #79f2c0; color: #79f2c0 }
 .tab-tools { display: flex; align-items: center; gap: 2px; padding: 0 8px; border-left: 1px solid var(--border-soft); flex-shrink: 0 }
 .tt-btn { width: 31px; height: 31px; border-radius: var(--r-s); display: grid; place-items: center; color: var(--text-2) }
 .tt-btn:hover { background: var(--hover); color: var(--text) }
 .tt-btn .msr { font-size: 19px }
 
 /* ---------- doc body typography (for page bodies + placeholders) ---------- */
+.doc-body { font-family: var(--page-font, var(--ui)) }
 .doc p { font-size: 14.5px; line-height: 1.75; color: #34456c; margin: 0 0 14px }
 .doc p b { color: var(--text) }
 .doc h3 { font-size: 15.5px; font-weight: 700; margin: 22px 0 9px }
@@ -182,6 +269,31 @@
 }
 .doc a { color: var(--link) }
 .doc a:hover { text-decoration: underline }
+
+/* shareable section anchors (all headings, including toggle headings) */
+.doc-body [data-heading-id] { position: relative; scroll-margin-top: 80px }
+.doc-body .heading-anchor {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; margin-left: 6px; border-radius: var(--r-s);
+  color: var(--text-3); opacity: .35; vertical-align: middle;
+  font-family: var(--ui); font-weight: 400; text-decoration: none;
+  transition: opacity .12s, background .12s, color .12s;
+}
+.doc-body h1:hover .heading-anchor,
+.doc-body h2:hover .heading-anchor,
+.doc-body h3:hover .heading-anchor,
+.doc-body .heading-anchor:hover,
+.doc-body .heading-anchor:focus-visible {
+  opacity: 1; color: var(--text-2); background: transparent; text-decoration: none;
+  outline: none;
+}
+.doc-body .heading-anchor .msr { font-size: 15px; pointer-events: none }
+.doc-body .heading-target { animation: section-flash 1.8s ease-out; border-radius: var(--r-s) }
+@keyframes section-flash {
+  0%, 35% { background: var(--blue-bg) }
+  100% { background: transparent }
+}
+@media (hover: none) { .doc-body .heading-anchor { opacity: .65 } }
 
 /* ---------- callouts (Confluence panels: tinted, no border) ---------- */
 .callout {
@@ -254,6 +366,7 @@
 .cb-h > span { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); letter-spacing: .05em }
 .copy-code { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-2); border-radius: 5px; padding: 3px 7px }
 .copy-code:hover { background: var(--hover); color: var(--text) }
+.copy-code.copied { color: var(--ok) }
 .copy-code .msr { font-size: 13px }
 .codeblk pre { padding: 13px 15px; overflow-x: auto; background: #fff }
 .codeblk code {
@@ -515,7 +628,7 @@
 /* header strip: hosting + description + storage chip + open-in-new */
 .app-embed-head {
   display: flex; align-items: center; gap: 10px;
-  padding: 8px 12px; border-bottom: 1px solid var(--border-soft);
+  padding: 8px 12px; border-bottom: 0;
   background: var(--bg-sub); flex-shrink: 0;
 }
 .app-embed-head > .msr { color: var(--link); font-size: 17px }
@@ -525,6 +638,14 @@
   display: block; font-size: 11px; color: var(--text-3);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+/* app pages have no separate doc headline: this strip IS the page header */
+.app-page-title h1 {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--text); font-size: 14px; font-weight: 650; line-height: 1.35;
+  letter-spacing: -.005em;
+}
+.app-page-head .ae-open:disabled { opacity: .45; cursor: default }
+.app-page-head .ae-open:disabled:hover { background: transparent }
 .ae-chip {
   display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
   font-size: 11px; font-weight: 600; color: var(--text-2);
@@ -557,12 +678,110 @@
 .al-slow small { font-size: 12px; color: var(--text-3); line-height: 1.55 }
 .al-slow .btn-sub { margin-top: 4px }
 
-/* unregistered app page — empty state */
-.app-embed.app-empty {
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 10px; text-align: center; padding: 40px 28px;
-  border-style: dashed; background: var(--bg-sub); box-shadow: none; min-height: 300px;
+/* unregistered app page — the same app header above a centered empty state */
+.app-embed > .app-empty {
+  flex: 1; min-height: 260px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 10px;
+  text-align: center; padding: 40px 28px; background: var(--bg-sub);
 }
 .app-empty .ae-ic { font-size: 34px; color: var(--link); opacity: .75 }
 .app-empty b { font-size: 15px }
 .app-empty p { max-width: 420px; font-size: 13px; color: var(--text-3); line-height: 1.6; margin: 0 }
+
+/* ============================================================
+   PDF reader pages
+   ============================================================ */
+.doc.pdf-doc { display: flex; flex-direction: column; height: 100%; min-height: 100%; padding-bottom: 24px }
+.doc.pdf-doc .doc-headline { margin-bottom: 16px }
+
+.pdf-page-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 12px; border-bottom: 1px solid var(--border);
+  background: var(--bg-sub); flex-shrink: 0;
+}
+.pdf-page-header h1 {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--text); font-size: 14px; font-weight: 650; line-height: 1.35;
+  letter-spacing: -.005em; margin: 0;
+}
+.pdf-header-actions { display: flex; align-items: center; gap: 8px }
+
+.pdf-toolbar {
+  flex: none;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  padding: 8px 12px; border-bottom: 1px solid var(--border);
+  background: var(--bg-sub); z-index: 10;
+}
+
+.pdf-body {
+  flex: 1; display: flex; min-height: 0; overflow: hidden; position: relative;
+}
+
+.pdf-sidebar {
+  flex: none; width: 200px;
+  display: flex; flex-direction: column;
+  border-right: 1px solid var(--border);
+  background: var(--side-bg); overflow: hidden; z-index: 5;
+}
+.sidebar-header {
+  flex: none; display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 12px; border-bottom: 1px solid var(--border);
+  font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-2);
+}
+.sidebar-thumbnails {
+  flex: 1; overflow-y: auto; padding: 8px;
+  display: flex; flex-direction: column; gap: 8px; align-items: center;
+}
+.thumbnail {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 8px; border: 2px solid transparent; border-radius: var(--r-m);
+  background: transparent; cursor: pointer; transition: background 130ms ease, border-color 130ms ease;
+  width: 100%; max-width: 160px;
+}
+.thumbnail:hover { background: var(--hover); }
+.thumbnail.active { border-color: var(--link); background: var(--sel); }
+.thumbnail canvas { border: 1px solid var(--border); border-radius: var(--r-s); box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+.thumbnail-label { font-size: 11px; color: var(--text-2); text-align: center; }
+
+.pdf-main {
+  flex: 1; display: flex; flex-direction: column; align-items: center;
+  overflow: auto; background: var(--bg);
+  background-image:
+    radial-gradient(1000px 520px at 50% -8%, rgba(0,0,0,0.03), transparent 68%),
+    linear-gradient(rgba(0,0,0,0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,0,0,0.02) 1px, transparent 1px);
+  background-size: auto, 28px 28px, 28px 28px;
+  padding: 24px 32px;
+}
+
+.continuous-pages {
+  display: flex; flex-direction: column; align-items: center; gap: 16px;
+  width: max-content; min-width: 100%;
+}
+.continuous-page { flex: none; display: flex; justify-content: center; max-width: none; }
+.single-page { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; }
+
+.pdf-main canvas,
+.pdf-main .react-pdf__Page__canvas {
+  border: 1px solid var(--border); border-radius: var(--r-m);
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.05), 0 4px 12px rgba(0,0,0,0.08), 0 16px 32px rgba(0,0,0,0.06);
+  background: white;
+}
+.pdf-main .react-pdf__Page { background: transparent !important; }
+
+@media (max-width: 900px) {
+  .pdf-sidebar { position: absolute; left: 0; top: 0; bottom: 0; z-index: 20; box-shadow: 4px 0 20px rgba(0,0,0,0.15); transform: translateX(-100%); transition: transform 0.2s ease; }
+  .pdf-toolbar { padding: 6px 8px; }
+}
+
+@media screen {
+  html[data-theme="dark"] .pdf-main {
+    background-image:
+      radial-gradient(1000px 520px at 50% -8%, rgba(255,255,255,0.02), transparent 68%),
+      linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+  }
+  html[data-theme="dark"] .pdf-main canvas {
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.05), 0 4px 12px rgba(0,0,0,0.3), 0 16px 32px rgba(0,0,0,0.2);
+  }
+}

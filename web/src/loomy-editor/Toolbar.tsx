@@ -5,6 +5,7 @@ import { useEditorState } from "@blocknote/react";
 import type { LoomyEditorInstance } from "./schema";
 import type { DebugView } from "./DebugDrawer";
 import { SearchControl } from "./SearchControl";
+import { PAGE_FONTS, pageFontFamily, type PageFontId } from "../lib/pageFonts";
 
 /* ------------------------------------------------------------------ *
  * Block kinds of the first dropdown — Confluence style:              *
@@ -56,10 +57,11 @@ const hexOf = (palette: readonly { name: string; hex: string }[], name: string) 
 
 /** Toolbar dropdown panels. Background color lives INSIDE the color panel
  *  (two sections), so there is no separate "bg" trigger anymore.
- *  0.9.3: "plus" is gone — the button is now the DEBUG drawer trigger
- *  (host enhancement: Exported HTML / Markdown / JSON). */
-type MenuKind = "type" | "color" | "more" | "debug" | "link" | "help";
+ *  The compact +v trigger hosts Markdown Mode and the Export sub-list
+ *  (Export as HTML / Export as JSON, both using the existing drawer). */
+type MenuKind = "font" | "type" | "color" | "more" | "debug" | "link" | "help";
 const MENU_WIDTH: Record<MenuKind, number> = {
+  font: 210,
   type: 210,
   color: 248,
   more: 230,
@@ -124,9 +126,14 @@ export interface ToolbarProps {
   onCancel?: () => void;
   /** Opens the floating "Add icon" picker (owned by LoomyEditor). */
   onOpenIconPicker: () => void;
-  /** 0.9.3 host-requested enhancement: opens the debug drawer on the given
-   *  view — Exported HTML / Markdown (with import) / JSON. */
+  /** Opens the existing right-side drawer (Exported HTML / JSON). */
   onOpenDebug: (view: DebugView) => void;
+  /** Additional authoring mode; rich BlockNote behavior is left untouched. */
+  markdownMode: boolean;
+  onToggleMarkdownMode: () => void;
+  /** Page-level typography; code stays fixed to --mono (Consolas). */
+  pageFont?: PageFontId;
+  onPageFontChange?: (font: PageFontId) => void;
 }
 
 /**
@@ -139,14 +146,15 @@ export interface ToolbarProps {
  * ONE shared hover label for the whole bar; the dropdown panels render at
  * the wrapper level (never clipped by the horizontally scrollable row).
  */
-export function Toolbar({ editor, saveState, readOnly, onPublish, onCancel, onOpenIconPicker, onOpenDebug }: ToolbarProps) {
+export function Toolbar({ editor, saveState, readOnly, onPublish, onCancel, onOpenIconPicker, onOpenDebug, markdownMode, onToggleMarkdownMode, pageFont = "inter", onPageFontChange }: ToolbarProps) {
   const [menu, setMenu] = useState<MenuKind | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
   const [menuLeft, setMenuLeft] = useState(0);
   const [tip, setTip] = useState<{ text: string; left: number; top: number } | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const imgInputRef = useRef<HTMLInputElement>(null);
   const triggerRefs = useRef<Record<MenuKind, HTMLButtonElement | null>>({
-    type: null, color: null, more: null, debug: null, link: null, help: null,
+    font: null, type: null, color: null, more: null, debug: null, link: null, help: null,
   });
 
   // ---- horizontal-scroll affordance ----------------------------------------
@@ -310,6 +318,10 @@ export function Toolbar({ editor, saveState, readOnly, onPublish, onCancel, onOp
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
+  }, [menu]);
+
+  useEffect(() => {
+    if (menu !== "debug") setExportOpen(false);
   }, [menu]);
 
   // ---- commands ------------------------------------------------------------
@@ -490,18 +502,20 @@ export function Toolbar({ editor, saveState, readOnly, onPublish, onCancel, onOp
   // Icon-only dropdown trigger (⋯ / +). MUST register its ref — toggleMenu
   // measures the trigger from triggerRefs; without it menuLeft stays 0 and
   // the panel opens at the far left of the page.
-  const iconBtn = (kind: MenuKind, tipLabel: string, iconName: string) => (
+  const iconBtn = (kind: MenuKind, tipLabel: string, iconName: string, suffix?: React.ReactNode) => (
     <button
       key={kind}
       ref={(el) => { triggerRefs.current[kind] = el; }}
       type="button"
-      className={`le-tbtn${menu === kind ? " on" : ""}`}
+      className={`le-tbtn${suffix ? " le-plus-trigger" : ""}${menu === kind ? " on" : ""}`}
       data-tip={tipLabel}
+      aria-label={tipLabel}
       disabled={readOnly}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => toggleMenu(kind)}
     >
       <span className="msr">{iconName}</span>
+      {suffix}
     </button>
   );
 
@@ -586,6 +600,18 @@ export function Toolbar({ editor, saveState, readOnly, onPublish, onCancel, onOp
           ref={scrollRef}
           onScroll={() => { setMenu(null); updateFades(); }}
         >
+        {/* page font stays available in rich AND Markdown modes */}
+        {ddTrigger(
+          "font",
+          "Page font",
+          <span className="le-dd-glyph" style={{ fontFamily: pageFontFamily(pageFont) }}>
+            {PAGE_FONTS.find((font) => font.id === pageFont)?.label ?? "Inter"}
+          </span>,
+          "le-font-trigger",
+        )}
+
+        {!markdownMode && (
+          <>
         {/* 1 — block type: Paragraph ▾ (Paragraph / Quote / H1 / H2 / H3) */}
         {ddTrigger("type", "Text style",
           <span className="le-dd-glyph">{state.blockLabel}</span>, "le-dd-type")}
@@ -669,10 +695,13 @@ export function Toolbar({ editor, saveState, readOnly, onPublish, onCancel, onOp
 
         {/* 8 — more formatting + add-on blocks */}
         {iconBtn("more", "More formatting", "more_horiz")}
-        {/* 0.9.3: the + trigger (whose empty panel made its chevron flicker —
-            host bug #2) is REPLACED by the debug-drawer trigger ported from
-            the standalone POC: Exported HTML / Markdown / JSON. */}
-        {iconBtn("debug", "Debug & export", "bug_report")}
+          </>
+        )}
+        {markdownMode && (
+          <span className="le-markdown-mode-label">Markdown Mode</span>
+        )}
+        {/* compact +v trigger: add icon + a real downward chevron icon */}
+        {iconBtn("debug", "+v", "add", <span className="msr le-plus-v">expand_more</span>)}
 
         <div className="le-tsep" />
 
@@ -699,18 +728,20 @@ export function Toolbar({ editor, saveState, readOnly, onPublish, onCancel, onOp
 
       {/* right side: search, help, autosave chip, Publish (never scrolls away) */}
       <div className="le-right">
-        <SearchControl editor={editor} readOnly={readOnly} />
-        <button
-          ref={(el) => { triggerRefs.current.help = el; }}
-          type="button"
-          className={`le-tbtn${menu === "help" ? " on" : ""}`}
-          data-tip="Keyboard shortcuts"
-          disabled={readOnly}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => toggleMenu("help")}
-        >
-          <span className="msr">help</span>
-        </button>
+        {!markdownMode && <SearchControl editor={editor} readOnly={readOnly} />}
+        {!markdownMode && (
+          <button
+            ref={(el) => { triggerRefs.current.help = el; }}
+            type="button"
+            className={`le-tbtn${menu === "help" ? " on" : ""}`}
+            data-tip="Keyboard shortcuts"
+            disabled={readOnly}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => toggleMenu("help")}
+          >
+            <span className="msr">help</span>
+          </button>
+        )}
         <span className={`le-save-chip${saveState === "saved" ? " ok" : ""}`}>
           <span className="msr">{saveState === "saved" ? "check_circle" : "schedule"}</span>
           {saveState === "saved" ? "All changes saved" : "Saving…"}
@@ -734,6 +765,20 @@ export function Toolbar({ editor, saveState, readOnly, onPublish, onCancel, onOp
           Publish
         </button>
       </div>
+
+      {menu === "font" && (
+        <div className="le-panel list" style={{ left: menuLeft }} contentEditable={false}>
+          {PAGE_FONTS.map((font) =>
+            ddItem(
+              font.id,
+              font.label,
+              <span className="le-dd-tag le-font-preview" style={{ fontFamily: font.family }}>Aa</span>,
+              () => onPageFontChange?.(font.id),
+              { active: pageFont === font.id },
+            ),
+          )}
+        </div>
+      )}
 
       {/* THE shared hover label — one element, positioned below the hovered
           button, on the wrapper (position: relative via sticky), so the
@@ -816,14 +861,35 @@ export function Toolbar({ editor, saveState, readOnly, onPublish, onCancel, onOp
         </div>
       )}
 
-      {/* 0.9.3: the debug drawer (host enhancement, from the standalone POC)
-          — Exported HTML / Markdown open the right-side window with copy &
-          export (Markdown also imports); JSON shows the block document. */}
+      {/* +v: Markdown Mode is an authoring toggle; HTML/JSON exports keep
+          their original right-side drawers under one Export sub-list. */}
       {menu === "debug" && (
         <div className="le-panel list" style={{ left: menuLeft }} contentEditable={false}>
-          {ddItem("dbg-html", "Exported HTML", <span className="msr le-dd-ico">code</span>, () => onOpenDebug("html"), { hint: "side panel" })}
-          {ddItem("dbg-md", "Markdown", <span className="msr le-dd-ico">description</span>, () => onOpenDebug("markdown"), { hint: "export + import" })}
-          {ddItem("dbg-json", "JSON", <span className="msr le-dd-ico">data_object</span>, () => onOpenDebug("json"), { hint: "blocks" })}
+          {ddItem(
+            "dbg-md-mode",
+            "Markdown Mode",
+            <span className="msr le-dd-ico">edit_note</span>,
+            onToggleMarkdownMode,
+            { active: markdownMode, hint: markdownMode ? "on" : "editor" },
+          )}
+          <div className="le-dd-sep" />
+          <button
+            type="button"
+            className="le-dd-item"
+            aria-expanded={exportOpen}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setExportOpen((v) => !v)}
+          >
+            <span className="msr le-dd-ico">download</span>
+            <span>Export</span>
+            <span className={`msr le-dd-chevron${exportOpen ? " open" : ""}`}>chevron_right</span>
+          </button>
+          {exportOpen && (
+            <div className="le-dd-sublist" role="group" aria-label="Export">
+              {ddItem("dbg-html", "Export as HTML", <span className="msr le-dd-ico">code</span>, () => onOpenDebug("html"), { hint: "side panel" })}
+              {ddItem("dbg-json", "Export as JSON", <span className="msr le-dd-ico">data_object</span>, () => onOpenDebug("json"), { hint: "blocks" })}
+            </div>
+          )}
         </div>
       )}
 

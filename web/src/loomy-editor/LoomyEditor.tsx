@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { filterSuggestionItems } from "@blocknote/core";
 import { insertOrUpdateBlockForSlashMenu } from "@blocknote/core";
 import { useCreateBlockNote } from "@blocknote/react";
@@ -22,6 +22,8 @@ import type { DebugView } from "./DebugDrawer";
 import { IconPicker } from "./IconPicker";
 import { loomySchema } from "./schema";
 import type { LoomyEditorInstance } from "./schema";
+import { LOOMY_LANGUAGES } from "./blocks/languages";
+import { pageFontFamily, type PageFontId } from "../lib/pageFonts";
 import "./loomy-editor.css";
 
 export interface LoomyEditorProps {
@@ -52,6 +54,15 @@ export interface LoomyEditorProps {
    * the standalone POC still behaves exactly as before.
    */
   onCancel?: () => void;
+  /** Optional host page title/chrome, rendered AFTER the fixed formatting
+      toolbar and BEFORE the editable document (Confluence page order). */
+  pageHeader?: ReactNode;
+  /** Host page id enables the per-page rich/Markdown mode preference.
+      Standalone POC usage (no id) always starts in rich mode. */
+  pageId?: string;
+  /** Page-level typography (code remains fixed to Consolas). */
+  pageFont?: PageFontId;
+  onPageFontChange?: (font: PageFontId) => void;
 }
 
 const fileToDataUrl = (file: File) =>
@@ -62,8 +73,32 @@ const fileToDataUrl = (file: File) =>
     r.readAsDataURL(file);
   });
 
+/* Markdown fence aliases are not necessarily the canonical ids expected by
+   the syntax highlighter (```js is the common crash: "Language js is not
+   supported"). Normalize ONLY blocks produced by Markdown Mode; the rich
+   editor's own input/paste behavior is deliberately not involved. */
+const LANGUAGE_IDS = new Map<string, string>();
+Object.entries(LOOMY_LANGUAGES).forEach(([id, meta]) => {
+  LANGUAGE_IDS.set(id.toLowerCase(), id);
+  meta.aliases?.forEach((alias) => LANGUAGE_IDS.set(alias.toLowerCase(), id));
+});
+
+function normalizeMarkdownLanguages(blocks: any[]): any[] {
+  return blocks.map((block) => {
+    const next = { ...block };
+    if (next.type === "codeBlock") {
+      const raw = String(next.props?.language || "text").trim().toLowerCase();
+      next.props = { ...next.props, language: LANGUAGE_IDS.get(raw) || "text" };
+    }
+    if (Array.isArray(next.children) && next.children.length) {
+      next.children = normalizeMarkdownLanguages(next.children);
+    }
+    return next;
+  });
+}
+
 export function LoomyEditor(props: LoomyEditorProps) {
-  const { initialHtml, onChange, readOnly, onPublish: onPublishProp, onCancel } = props;
+  const { initialHtml, onChange, readOnly, onPublish: onPublishProp, onCancel, pageHeader, pageId, pageFont = "inter", onPageFontChange } = props;
 
   const editor = useCreateBlockNote({
     schema: loomySchema,
@@ -89,14 +124,48 @@ export function LoomyEditor(props: LoomyEditorProps) {
     }
   }, [editor]);
 
+  /* Optional Markdown Mode. The preference is per page: a page authored in
+     Markdown reopens in Markdown Mode after Publish/reload, while other pages
+     keep their own mode. The BlockNote editor stays alive underneath and the
+     saved data remains ordinary rendered HTML. */
+  const [markdownMode, setMarkdownMode] = useState(() => {
+    if (!pageId) return false;
+    try { return localStorage.getItem("loomy-editor-mode-v1:" + pageId) === "markdown"; }
+    catch { return false; }
+  });
+  const [markdownText, setMarkdownText] = useState("");
+  const markdownTextRef = useRef("");
+
+  useEffect(() => {
+    if (!pageId) return;
+    try {
+      if (markdownMode) localStorage.setItem("loomy-editor-mode-v1:" + pageId, "markdown");
+      else localStorage.setItem("loomy-editor-mode-v1:" + pageId, "rich");
+    } catch { /* storage unavailable — mode lasts for this edit session only */ }
+  }, [markdownMode, pageId]);
+
   // ---- seed once on mount, via the REAL HTML path --------------------------
   const seededRef = useRef(false);
   useEffect(() => {
-    if (seededRef.current || !initialHtml) return;
+    if (seededRef.current) return;
     seededRef.current = true;
     void (async () => {
-      const blocks = await editor.tryParseHTMLToBlocks(initialHtml);
-      editor.replaceBlocks(editor.document, blocks);
+      if (initialHtml) {
+        const blocks = await editor.tryParseHTMLToBlocks(initialHtml);
+        editor.replaceBlocks(editor.document, blocks);
+      }
+      if (markdownMode) {
+        /* Rehydrate the Markdown source before the textarea becomes useful;
+           also normalize any legacy code-fence aliases in the saved HTML. */
+        const before = editor.document as any[];
+        const normalized = normalizeMarkdownLanguages(before);
+        if (JSON.stringify(normalized) !== JSON.stringify(before)) {
+          editor.replaceBlocks(editor.document, normalized);
+        }
+        const md = editor.blocksToMarkdownLossy(editor.document);
+        markdownTextRef.current = md;
+        setMarkdownText(md);
+      }
     })();
     // Deliberately runs once per mount — see POC notes in the README.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -104,6 +173,8 @@ export function LoomyEditor(props: LoomyEditorProps) {
 
   // ---- autosave chip (demo of Loomy's debounce + chip flow) ----------------
   const [saveState, setSaveState] = useState<"saved" | "saving">("saved");
+
+  const [debugView, setDebugView] = useState<DebugView | null>(null);
 
   // ---- publish toast (demo-only fallback, kept for standalone use) --------
   const [toast, setToast] = useState<string | null>(null);
@@ -147,6 +218,9 @@ export function LoomyEditor(props: LoomyEditorProps) {
   const EMIT_DELAY = 300;
   const emitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const emitPending = useRef(false);
+  const markdownTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const markdownPending = useRef(false);
+  const modeBusy = useRef(false);
 
   const emit = useCallback(async () => {
     emitPending.current = false;
@@ -178,16 +252,118 @@ export function LoomyEditor(props: LoomyEditorProps) {
     await emit();
   }, [emit]);
 
+  const showEditorToast = useCallback((message: string) => {
+    clearTimeout(toastTimer.current);
+    setToast(message);
+    toastTimer.current = setTimeout(() => setToast(null), 2200);
+  }, []);
+
+  /** Convert the latest Markdown into blocks + the ordinary saved HTML.
+      BlockNote's converters are synchronous; replacing the hidden document
+      also keeps HTML/JSON export and a later return to rich mode current. */
+  const emitMarkdown = useCallback((value: string): boolean => {
+    try {
+      const blocks = value.trim()
+        ? normalizeMarkdownLanguages(editor.tryParseMarkdownToBlocks(value))
+        : ([{ type: "paragraph" }] as any);
+      editor.replaceBlocks(editor.document, blocks);
+      const html = editor.blocksToHTMLLossy(blocks);
+      markdownPending.current = false;
+      onChange?.(html, { markdown: value });
+      setSaveState("saved");
+      return true;
+    } catch {
+      setSaveState("saving");
+      return false;
+    }
+  }, [editor, onChange]);
+
+  const scheduleMarkdownEmit = useCallback((value: string) => {
+    markdownTextRef.current = value;
+    setMarkdownText(value);
+    markdownPending.current = true;
+    setSaveState("saving");
+    clearTimeout(markdownTimer.current);
+    markdownTimer.current = setTimeout(() => {
+      emitMarkdown(markdownTextRef.current);
+    }, EMIT_DELAY);
+  }, [emitMarkdown]);
+
+  const flushMarkdown = useCallback((): boolean => {
+    clearTimeout(markdownTimer.current);
+    if (!markdownPending.current) return true;
+    return emitMarkdown(markdownTextRef.current);
+  }, [emitMarkdown]);
+
+  const toggleMarkdownMode = useCallback(() => {
+    if (modeBusy.current) return;
+    modeBusy.current = true;
+    void (async () => {
+      try {
+        if (markdownMode) {
+          if (!flushMarkdown()) {
+            showEditorToast("Markdown could not be converted — check the source and try again");
+            return;
+          }
+          setMarkdownMode(false);
+          return;
+        }
+        /* Do not lose a just-typed rich edit when switching modes. */
+        await flushEmit();
+        /* Also normalize an unchanged document: entering then leaving without
+           typing has no pending Markdown emit to do this later. Only codeBlock
+           language ids can differ; every other block is preserved. */
+        const before = editor.document as any[];
+        const normalized = normalizeMarkdownLanguages(before);
+        if (JSON.stringify(normalized) !== JSON.stringify(before)) {
+          editor.replaceBlocks(editor.document, normalized);
+        }
+        const md = editor.blocksToMarkdownLossy(editor.document);
+        markdownTextRef.current = md;
+        markdownPending.current = false;
+        setMarkdownText(md);
+        setDebugView(null);
+        setMarkdownMode(true);
+        setSaveState("saved");
+      } finally {
+        modeBusy.current = false;
+      }
+    })();
+  }, [markdownMode, editor, flushEmit, flushMarkdown, showEditorToast]);
+
+  const openDebug = useCallback((view: DebugView) => {
+    if (markdownMode && !flushMarkdown()) {
+      showEditorToast("Markdown could not be converted — check the source and try again");
+      return;
+    }
+    setDebugView(view);
+  }, [markdownMode, flushMarkdown, showEditorToast]);
+
+  const handleCancelClick = useCallback(() => {
+    /* Cancel must never allow a queued Markdown conversion to re-save the
+       discarded version after the host restores its snapshot. */
+    clearTimeout(markdownTimer.current);
+    markdownPending.current = false;
+    onCancel?.();
+  }, [onCancel]);
+
   const handleChange = useCallback(() => {
     scheduleEmit();
   }, [scheduleEmit]);
 
   const handlePublishClick = useCallback(() => {
     void (async () => {
-      await flushEmit();
+      if (markdownMode) {
+        if (!flushMarkdown()) {
+          showEditorToast("Markdown could not be converted — check the source and try again");
+          return;
+        }
+      } else {
+        await flushEmit();
+      }
       onPublishResolved();
     })();
-  }, [flushEmit, onPublishResolved]);
+  }, [markdownMode, flushMarkdown, flushEmit, onPublishResolved, showEditorToast]);
 
   // ---- 0.9.2→0.9.3: our side menu (memoized FC identity!) ------------------
   // The FC handed to SideMenuController MUST be stable: an inline arrow would
@@ -333,6 +509,9 @@ export function LoomyEditor(props: LoomyEditorProps) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Enter" || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.isComposing) return;
+      /* pageHeader lives inside rootRef too: title-edit Enter keys must never
+         reach this BlockNote-only shortcut. */
+      if (!root.querySelector(".le-content")?.contains(e.target as Node)) return;
       const view = editor.prosemirrorView;
       if (!view) return;
       const { $from, empty } = view.state.selection;
@@ -367,21 +546,39 @@ export function LoomyEditor(props: LoomyEditorProps) {
     return () => root.removeEventListener("keydown", onKey, true);
   }, [editor, readOnly]);
 
-  // ---- 0.9.3: debug drawer (host enhancement, ported from the POC) --------
-  const [debugView, setDebugView] = useState<DebugView | null>(null);
+  const fontStyle = { "--page-font": pageFontFamily(pageFont) } as CSSProperties;
 
   return (
-    <div className={`loomy-editor${readOnly ? " le-readonly" : ""}`} ref={rootRef}>
+    <div className={`loomy-editor${readOnly ? " le-readonly" : ""}`} ref={rootRef} style={fontStyle}>
       <Toolbar
         editor={editor}
         saveState={saveState}
         readOnly={readOnly}
         onPublish={handlePublishClick}
-        onCancel={onCancel}
+        onCancel={onCancel ? handleCancelClick : undefined}
         onOpenIconPicker={openIconPicker}
-        onOpenDebug={setDebugView}
+        onOpenDebug={openDebug}
+        markdownMode={markdownMode}
+        onToggleMarkdownMode={toggleMarkdownMode}
+        pageFont={pageFont}
+        onPageFontChange={onPageFontChange}
       />
 
+      {pageHeader}
+
+      {markdownMode ? (
+        <div className="le-markdown-shell">
+          <textarea
+            className="le-markdown-input"
+            aria-label="Markdown editor"
+            value={markdownText}
+            placeholder="# Start writing in Markdown…"
+            spellCheck={false}
+            autoFocus
+            onChange={(e) => scheduleMarkdownEmit(e.target.value)}
+          />
+        </div>
+      ) : (
       <div className="le-content">
         <BlockNoteView
           editor={editor}
@@ -433,6 +630,7 @@ export function LoomyEditor(props: LoomyEditorProps) {
           <SideMenuController sideMenu={renderSideMenu} />
         </BlockNoteView>
       </div>
+      )}
 
       {iconPicker && (
         <IconPicker

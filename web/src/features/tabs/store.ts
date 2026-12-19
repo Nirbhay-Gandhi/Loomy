@@ -42,6 +42,8 @@ interface TabsState {
       The URL has already moved on, so no neighbour hand-off is needed; the
       router sync in WorkspaceView keeps `activeId` pointed at the URL. */
   removeTab(id: string): void;
+  /** Reorder tabs by moving a tab from one index to another. */
+  reorderTabs(fromIndex: number, toIndex: number): void;
   setActive(id: string | null): void;
   /** 0.9.1 — remember what the page was when editing began (Cancel target). */
   setEditSnap(id: string, snap: { body: string; t: string }): void;
@@ -86,6 +88,17 @@ export const useTabs = create<TabsState>((set, get) => ({
   },
 
   removeTab: (id) => set((s) => ({ tabs: s.tabs.filter((t) => t.id !== id) })),
+
+  reorderTabs: (fromIndex, toIndex) =>
+    set((s) => {
+      if (fromIndex < 0 || fromIndex >= s.tabs.length || toIndex < 0 || toIndex >= s.tabs.length || fromIndex === toIndex) {
+        return {};
+      }
+      const tabs = [...s.tabs];
+      const [moved] = tabs.splice(fromIndex, 1);
+      tabs.splice(toIndex, 0, moved);
+      return { tabs };
+    }),
 
   setActive: (id) => set((s) => (s.activeId === id ? {} : { activeId: id })),
   setEditSnap: (id, snap) =>

@@ -21,6 +21,8 @@ import './styles/home.css';
 import './styles/sidebar.css';
 import './styles/workspace.css';
 import './styles/modal.css';
+import './styles/appfiles.css';
+import './styles/subspaces.css';
 
 console.info(`[Loomy] v${__APP_VERSION__}`);
 

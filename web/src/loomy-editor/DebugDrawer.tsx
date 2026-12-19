@@ -4,10 +4,10 @@ import type { LoomyEditorInstance } from "./schema";
 /* ==========================================================================
    DebugDrawer — the debug panel ported from the standalone POC (0.9.3)
 
-   Host enhancement: a dropdown (on the fixed toolbar) offers three views —
-   Exported HTML · Markdown · JSON. HTML and JSON open this right-side
-   window showing the CURRENT document with Copy + Export buttons;
-   Markdown additionally supports IMPORT: paste markdown, replace the doc.
+   The toolbar's +v → Export submenu opens this right-side window for
+   Exported HTML or JSON, showing the CURRENT document with Copy + Export.
+   The legacy Markdown drawer view (with import) remains supported by the
+   component, while authoring now has a dedicated Markdown Mode instead.
 
    Content is computed ON DEMAND (when the drawer opens / the Copy or
    Export button is pressed), never on every keystroke — the per-keystroke

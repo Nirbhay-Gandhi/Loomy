@@ -13,10 +13,10 @@
    in VIEW mode — its iframe is born registered.
    ============================================================ */
 import { toast } from '../../lib/toast';
-import { useCreateNotePage } from '../../features/pages/queries';
-import { useAppForm } from '../../features/pages/appFormStore';
+import { useSubspacePageCreation } from '../../features/subspaces/useSubspacePageCreation';
 import { useWorkspaces } from '../../features/workspaces/queries';
 import { useNewWsForm } from '../../features/workspaces/newWsStore';
+import { useAppForm } from '../../features/pages/appFormStore';
 import { PAGES } from '../../lib/mockData';
 
 interface Props {
@@ -30,9 +30,9 @@ interface Props {
 
 export function CreateMenu({ wsId, pageId, onDone }: Props) {
   const { data: workspaces } = useWorkspaces();
-  const create = useCreateNotePage();
+  const { createNotePage, createAppPage } = useSubspacePageCreation();
   const openNewWs = useNewWsForm((s) => s.openNewWsForm);
-  const openNewApp = useAppForm((s) => s.openNewApp);
+  const openNewPdf = useAppForm((s) => s.openNewPdf);
   const wsName = wsId ? workspaces?.[wsId]?.n ?? null : null;
   const inWs = wsId !== null;
   /* where the new page will land: under the open page, or top level */
@@ -58,7 +58,7 @@ export function CreateMenu({ wsId, pageId, onDone }: Props) {
           if (!wsId) { needWs(); return; }
           onDone();
           /* child of the open page — parentId null = workspace top level */
-          create.mutate({ wsId, parentId: pageId });
+          createNotePage(wsId, pageId);
         }}
       >
         <span className="msr ic-file">description</span>
@@ -74,13 +74,28 @@ export function CreateMenu({ wsId, pageId, onDone }: Props) {
           if (!wsId) { needWs(); return; }
           onDone();
           /* 0.10.0 — the registration modal creates the app page itself */
-          openNewApp(wsId, pageId);
+          createAppPage(wsId, pageId);
         }}
       >
         <span className="msr" style={{ color: 'var(--link)' }}>widgets</span>
         <div style={{ minWidth: 0, flex: 1 }}>
           <span>App</span>
           <small>Micro-app under {where} · runs sandboxed in a tab</small>
+        </div>
+      </button>
+
+      <button
+        className="dd-item"
+        onClick={() => {
+          if (!wsId) { needWs(); return; }
+          onDone();
+          openNewPdf(wsId, pageId);
+        }}
+      >
+        <span className="msr" style={{ color: 'var(--link)' }}>picture_as_pdf</span>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <span>PDF</span>
+          <small>PDF reader under {where} · embedded PDF with annotations</small>
         </div>
       </button>
 

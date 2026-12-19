@@ -1,8 +1,8 @@
 /* ============================================================
    PageView.tsx — one page open in a tab.
-   Markup copied from the prototype's renderContent(): crumbs
-   above the title, doc-headline (contenteditable title while
-   editing), header actions, then the BODY.
+   Compact chrome: no breadcrumbs or headline rule. Notes show a
+   title plus Edit and the shared ⋯ menu; app pages delegate their
+   entire header to AppView's embed strip.
 
    • view mode — the saved body (HTML from the mock store) with
      .copy-code buttons and checklist toggles handled by ONE
@@ -13,7 +13,7 @@
      render time (never saved — the stored body stays portable).
    • edit mode — the body IS the BlockNote editor (src/loomy-editor,
      integrated 0.9.0 from the standalone POC verbatim): its sticky
-     toolbar + doc replace the old contenteditable + EditorBar.
+     toolbar comes first, then the editable title, then the document.
      Every edit exports HTML through onChange and autosaves to the
      store, exactly like the title rename flow; the editor's own
      save chip mirrors the debounce. Publish exits edit mode (or
@@ -24,18 +24,21 @@
    sandboxed iframe via AppView (0.10.0) — the design doc §4.5
    contract; their "edit" is the registration modal, not BlockNote.
    ============================================================ */
-import { Fragment, useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
-import { ancestorsOf, htmlToText, PAGES, readMinutes } from '../../lib/mockData';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { PAGES, readMinutes } from '../../lib/mockData';
 import { deletePage, renamePage, savePageBody, pageIsEmpty } from '../../lib/mockApi';
 import { toast } from '../../lib/toast';
 import type { TreeNode, Workspace } from '../../types';
 import { useTabs } from '../tabs/store';
 import { discardPageIfEmpty } from './queries';
 import { AppView } from './AppView';
-import { useAppForm } from './appFormStore';
+import { PdfPageView } from './PdfPageView';
+import { PageActionsMenu, standardPageMenuItems } from './PageActionsMenu';
 import { LoomyEditor } from '../../loomy-editor';
+import { highlightCodeBlocks } from '../../lib/codeHighlight';
+import { getPageFont, pageFontFamily, savePageFont, type PageFontId } from '../../lib/pageFonts';
 
 interface Props {
   ws: Workspace;
@@ -44,18 +47,22 @@ interface Props {
   tree: TreeNode[];
 }
 
-/** Clipboard with the prototype's execCommand fallback. */
-async function copyText(s: string): Promise<void> {
+/** Clipboard with the prototype's execCommand fallback. Reports the real
+    outcome so Copy never claims success when permission was denied. */
+async function copyText(s: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(s);
+    return true;
   } catch {
     const ta = document.createElement('textarea');
     ta.value = s;
     ta.style.cssText = 'position:fixed;opacity:0';
     document.body.append(ta);
     ta.select();
-    try { document.execCommand('copy'); } catch { /* clipboard denied — give up quietly */ }
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { /* clipboard denied */ }
     ta.remove();
+    return ok;
   }
 }
 
@@ -119,7 +126,7 @@ function msrIcon(doc: Document, name: string): HTMLSpanElement {
  * styles (and its tables are NOT wrapped), and they contain no data-le-* /
  * details / ￼ constructs.
  */
-function decorateBody(html: string): string {
+function decorateBody(html: string, pagePath: string): string {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const root = doc.body;
 
@@ -258,13 +265,44 @@ function decorateBody(html: string): string {
     wrap.append(tbl);
   });
 
+  /* 7 — shareable section anchors for every heading, including toggle
+     headings. IDs derive from text + occurrence, so links are stable across
+     renders but the saved BlockNote HTML remains untouched. */
+  const usedSlugs = new Map<string, number>();
+  const slugify = (text: string): string => {
+    const slug = text
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    return slug || 'section';
+  };
+  root.querySelectorAll('h1, h2, h3').forEach((heading) => {
+    const base = slugify(heading.textContent ?? '');
+    const occurrence = (usedSlugs.get(base) ?? 0) + 1;
+    usedSlugs.set(base, occurrence);
+    const id = occurrence > 1 ? `${base}-${occurrence}` : base;
+    heading.id = id;
+    heading.setAttribute('data-heading-id', id);
+    const anchor = doc.createElement('a');
+    anchor.className = 'heading-anchor';
+    anchor.setAttribute('href', `${pagePath}#${id}`);
+    anchor.setAttribute('data-heading-url', new URL(`${pagePath}#${id}`, window.location.origin).href);
+    anchor.setAttribute('title', 'Copy section link');
+    anchor.setAttribute('aria-label', `Copy link to section “${heading.textContent ?? ''}”`);
+    anchor.append(msrIcon(doc, 'link'));
+    heading.append(anchor);
+  });
+
   let out = root.innerHTML;
   if (out.includes('\uFFFC')) out = out.replace(/\uFFFC/g, ''); // stray placeholders
   return out;
 }
 
-export function PageView({ ws, wsId, pageId, tree }: Props) {
+export function PageView({ wsId, pageId }: Props) {
   const navigate = useNavigate();
+  const location = useLocation();
   const qc = useQueryClient();
   const p = PAGES[pageId];
 
@@ -274,61 +312,98 @@ export function PageView({ ws, wsId, pageId, tree }: Props) {
   const setDirty = useTabs((s) => s.setDirty);
   const setSaved = useTabs((s) => s.setSaved);
   const editing = tab?.editing ?? false;
-  const openAppSettings = useAppForm((s) => s.openAppSettings);
+  /* Page-level font: shared by edit + published view, persisted per page. */
+  const [pageFont, setPageFont] = useState<PageFontId>(() => getPageFont(pageId));
+  const changePageFont = (font: PageFontId) => {
+    setPageFont(font);
+    savePageFont(pageId, font);
+  };
+  const pageFontStyle = { '--page-font': pageFontFamily(pageFont) } as CSSProperties;
+
+  /* Per-page viewport preference: default is the embedded panel height,
+     "Fill page" stretches the app down to the bottom of the page area.
+     Stored as a browser-side UI pref (not page/mock data). */
+  const [fillViewport, setFillViewport] = useState(() => {
+    try { return localStorage.getItem('loomy-appfill-v1:' + pageId) === '1'; } catch { return false; }
+  });
+  const toggleFillViewport = () => {
+    const next = !fillViewport;
+    setFillViewport(next);
+    try {
+      if (next) localStorage.setItem('loomy-appfill-v1:' + pageId, '1');
+      else localStorage.removeItem('loomy-appfill-v1:' + pageId);
+    } catch { /* storage unavailable — preference stays session-only */ }
+  };
 
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const treeTimer = useRef<number | undefined>(undefined);
 
   /* clean up the debounced sidebar-refresh timer when leaving the page */
   useEffect(() => () => window.clearTimeout(treeTimer.current), []);
 
-  /* 0.9.1 — freeze the crumb+title block above the editor: while editing,
-     the editor toolbar is sticky (its own design) and must dock BELOW the
-     frozen block. The block's height varies (title wraps, empty-page hint
-     appears), so it is measured with a ResizeObserver and published as the
-     --le-head-h CSS var, which the host CSS offsets .le-toolbar-wrap with. */
-  useEffect(() => {
-    if (!editing) return;
-    const el = document.querySelector('.doc.le-doc-edit');
-    const root = document.documentElement;
-    if (!el) return;
-    const set = () => root.style.setProperty('--le-head-h', `${Math.round(el.getBoundingClientRect().height)}px`);
-    set();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(set);
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-      root.style.removeProperty('--le-head-h');
-    };
-  }, [editing]);
-
-  /* crumbs: workspace → ancestors → current page (prototype ancestorsOf) */
-  const anc = ancestorsOf(pageId, tree);
   const isNote = p?.ty === 'note';
-  const isNew = pageId.startsWith('p-'); // mock-only: generated ids mark fresh pages
+  const isPdf = p?.ty === 'pdf';
+
+  /* The saved HTML stays plain and portable. Highlight only the rendered
+     view DOM, after decorateBody has mounted it (async, language-aware). */
+  useEffect(() => {
+    if (editing || !isNote || !bodyRef.current) return;
+    void highlightCodeBlocks(bodyRef.current).catch(() => {
+      /* plain text remains a valid fallback if a language cannot load */
+    });
+  }, [editing, isNote, pageId, p?.body]);
+
+  /* Deep links to sections: expand toggle/collapsible ancestors and bring the
+     target into view. Runs after the decorated headings have mounted. */
+  useEffect(() => {
+    if (editing || !isNote || !bodyRef.current || !location.hash) return;
+    let id = location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch { /* use the raw hash */ }
+    const target = document.getElementById(id);
+    if (!target || !bodyRef.current.contains(target)) return;
+    let node = target.parentElement;
+    while (node && node !== bodyRef.current) {
+      if (node.tagName === 'DETAILS') (node as HTMLDetailsElement).open = true;
+      node = node.parentElement;
+    }
+    const frame = requestAnimationFrame(() => {
+      target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      target.classList.add('heading-target');
+    });
+    const timer = window.setTimeout(() => target.classList.remove('heading-target'), 1800);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      target.classList.remove('heading-target');
+    };
+  }, [location.hash, editing, isNote, pageId, p?.body]);
+
+  /* Only a page's FIRST edit session gets the placeholder. Clicking Edit on
+     an existing page always creates editSnap first, even for generated ids. */
+  const isFreshEdit = editing && !tab?.editSnap && (p?.t ?? 'Untitled') === 'Untitled';
   const mins = readMinutes(p?.body ?? '');
-  const bodyEmpty = htmlToText(p?.body ?? '') === '';
 
   /* edit mode → put the title text into the DOM ourselves (React must not
      re-render a contenteditable while the user types — it kills the cursor).
-     Brand-new page: pre-select the whole title so typing replaces it.
-     Existing page: caret at the end, like the prototype's #btnEdit. */
+     First session: an actually EMPTY title with a CSS "Page Title" placeholder
+     (click/focus hides it). Existing page: title text with the caret at end. */
   useEffect(() => {
     if (editing && titleRef.current) {
       const el = titleRef.current;
-      el.textContent = p?.t ?? 'Untitled';
-      setTimeout(() => {
+      el.textContent = isFreshEdit ? '' : (p?.t ?? 'Untitled');
+      const timer = window.setTimeout(() => {
         el.focus();
         const r = document.createRange();
         r.selectNodeContents(el);
-        r.collapse(!isNew); // new: select all · existing: caret at end
+        r.collapse(isFreshEdit); // fresh: start of empty title · existing: end
         const sel = getSelection();
         sel?.removeAllRanges();
         sel?.addRange(r);
       }, 30);
+      return () => window.clearTimeout(timer);
     }
-    // p.t intentionally omitted: the DOM holds the text while editing
+    // p.t/isFreshEdit intentionally omitted: the DOM owns text during this session
   }, [editing, pageId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!p) {
@@ -484,6 +559,35 @@ export function PageView({ ws, wsId, pageId, tree }: Props) {
 
   const onBodyClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const t = e.target as HTMLElement;
+    /* Section anchors COPY the absolute section URL — never navigate or open
+       a tab. Handle them before summary toggling so the heading row is calm. */
+    const sectionLink = t.closest('.heading-anchor') as HTMLAnchorElement | null;
+    if (sectionLink) {
+      e.preventDefault();
+      if (sectionLink.dataset.copyBusy) return;
+      const url = sectionLink.dataset.headingUrl || new URL(sectionLink.getAttribute('href') || '', window.location.origin).href;
+      const original = sectionLink.innerHTML;
+      sectionLink.dataset.copyBusy = '1';
+      void (async () => {
+        const ok = await copyText(url);
+        if (!ok) {
+          sectionLink.innerHTML = original;
+          delete sectionLink.dataset.copyBusy;
+          toast('Could not copy the section link — clipboard permission was denied', 'error');
+          return;
+        }
+        sectionLink.innerHTML = '<span class="msr">check</span>';
+        sectionLink.classList.add('copied');
+        toast('Section link copied to clipboard', 'link');
+        window.setTimeout(() => {
+          if (!sectionLink.isConnected) return;
+          sectionLink.innerHTML = original;
+          sectionLink.classList.remove('copied');
+          delete sectionLink.dataset.copyBusy;
+        }, 1600);
+      })();
+      return;
+    }
     /* animated disclosure toggles (0.9.2): toggle lists, toggle headings,
        collapsibles — before anything else, they own the summary click */
     const sum = t.closest('summary');
@@ -496,10 +600,30 @@ export function PageView({ ws, wsId, pageId, tree }: Props) {
       return;
     }
     /* copy-code buttons in code-block headers */
-    const cc = t.closest('.copy-code');
+    const cc = t.closest('.copy-code') as HTMLButtonElement | null;
     if (cc) {
+      if (cc.dataset.copyBusy) return;
       const code = cc.parentElement?.parentElement?.querySelector('code');
-      void copyText(code?.innerText ?? '').then(() => toast('Code copied to clipboard', 'content_copy'));
+      const original = cc.innerHTML;
+      cc.dataset.copyBusy = '1';
+      void (async () => {
+        const ok = await copyText(code?.innerText ?? '');
+        if (!ok) {
+          cc.innerHTML = original;
+          delete cc.dataset.copyBusy;
+          toast('Could not copy code — clipboard permission was denied', 'error');
+          return;
+        }
+        cc.innerHTML = '<span class="msr">check</span>Copied';
+        cc.classList.add('copied');
+        toast('Code copied to clipboard', 'content_copy');
+        window.setTimeout(() => {
+          if (!cc.isConnected) return;
+          cc.innerHTML = original;
+          cc.classList.remove('copied');
+          delete cc.dataset.copyBusy;
+        }, 1600);
+      })();
       return;
     }
     /* view-mode tabs (rebuilt by decorateBody) — switch panes */
@@ -530,28 +654,17 @@ export function PageView({ ws, wsId, pageId, tree }: Props) {
       task.querySelector('.cb')?.classList.toggle('on');
       return;
     }
-    /* link chips + page cards inside the body → navigate */
+    /* link chips + page cards inside the body → open in the Loomy tab model */
     const link = t.closest('[data-page]') as HTMLElement | null;
-    if (link?.dataset.page) navigate(`/w/${wsId}/${link.dataset.page}`);
+    if (link?.dataset.page) {
+      e.preventDefault();
+      useTabs.getState().ensureOpen(link.dataset.page, wsId);
+      navigate(`/w/${wsId}/${link.dataset.page}`);
+    }
   };
 
-  const crumbs = (
-    <div className="crumbs">
-      <span className={'ws-avatar ' + ws.c}><span className="msr">{ws.ic}</span></span>
-      <span className="crumb-link" onClick={() => navigate(`/w/${ws.id}`)}>{ws.n}</span>
-      {anc.map((a) => (
-        <Fragment key={a}>
-          <span className="msr sep">chevron_right</span>
-          <span className="crumb-link" onClick={() => navigate(`/w/${wsId}/${a}`)}>
-            {PAGES[a]?.t}
-          </span>
-        </Fragment>
-      ))}
-      <span className="msr sep">chevron_right</span>
-      <span className="cur">{p.t}</span>
-    </div>
-  );
-
+  /* Notes keep the title plus exactly two actions: Edit and the ⋯ menu.
+     Creation/read metadata and all secondary actions live inside that menu. */
   const headline = (
     <div className="doc-headline">
       {editing ? (
@@ -562,132 +675,94 @@ export function PageView({ ws, wsId, pageId, tree }: Props) {
           suppressContentEditableWarning
           onInput={onTitleInput}
           spellCheck={false}
+          data-placeholder={isFreshEdit ? 'Page Title' : undefined}
         />
       ) : (
         <h1 className="doc-title">{p.t}</h1>
       )}
-      <div className="head-meta">
-        <span className="head-by">
-          <b>Created by You</b> on {p.when}
-          {isNote ? ` · ${mins} min read` : ' · Micro-app'}
-        </span>
-        {!editing && (
-          <div className="head-acts">
-            {isNote ? (
-              <button
-                className="act-btn primary"
-                onClick={() => {
-                  /* 0.9.1 — remember what the page is right now: Cancel's
-                     restore target. Content autosaves all along, so this
-                     snapshot is only ever read by Cancel. */
-                  setEditSnap(pageId, { body: p.body ?? '', t: p.t });
-                  setEditing(pageId, true);
-                  setDirty(pageId, true);
-                }}
-              >
-                <span className="msr">edit</span>Edit
-              </button>
-            ) : (
-              /* 0.10.0 — app pages don't edit in BlockNote; their "edit" is
-                 the registration modal (name / entry URL / hosting / storage) */
-              <button
-                className="act-btn primary"
-                onClick={() => openAppSettings(pageId)}
-              >
-                <span className="msr">settings</span>App settings
-              </button>
-            )}
-            <button
-              className="act-btn ico-only"
-              data-tip="Save for later"
-              onClick={() => toast('Saved for later — appears in your shortcuts', 'star')}
-            >
-              <span className="msr">star</span>
-            </button>
-            <button
-              className="act-btn ico-only"
-              data-tip="Watch"
-              onClick={() => toast("Watching — you'll get notified about comments", 'visibility')}
-            >
-              <span className="msr">visibility</span>
-            </button>
-            <button
-              className="act-btn ico-only"
-              data-tip="Share"
-              onClick={() => toast('Share link & permissions — Phase 2', 'share')}
-            >
-              <span className="msr">share</span>
-            </button>
-            <button
-              className="act-btn ico-only"
-              data-tip="Page actions"
-              onClick={() => toast('Page actions — export, move, restrictions', 'more_horiz')}
-            >
-              <span className="msr">more_horiz</span>
-            </button>
-          </div>
-        )}
-      </div>
+      {!editing && (
+        <div className="head-acts">
+          <button
+            className="act-btn primary"
+            onClick={() => {
+              /* Remember the published version: Cancel restores this snapshot. */
+              setEditSnap(pageId, { body: p.body ?? '', t: p.t });
+              setEditing(pageId, true);
+              setDirty(pageId, true);
+            }}
+          >
+            <span className="msr">edit</span>Edit
+          </button>
+          <PageActionsMenu
+            items={standardPageMenuItems()}
+            meta={<span><b>Created by You</b> on {p.when} · {mins} min read</span>}
+          />
+        </div>
+      )}
     </div>
   );
 
-  const emptyHint = (
-    <p style={{ color: 'var(--text-3)' }}>
-      Start writing, or press <span className="kbd">/</span> in a new line for blocks —
-      headings, code, callouts, app embeds&hellip;
-    </p>
-  );
+  /* ---------- PDF pages ----------
+     No note headline and no breadcrumbs: the PDF reader is the page. */
+  if (isPdf) {
+    return (
+      <div className={'doc pdf-doc' + (fillViewport ? ' pdf-fill' : '')}>
+        <PdfPageView
+          pageId={pageId}
+          page={p}
+          pdf={p.pdf!}
+          fillViewport={fillViewport}
+          onToggleFill={toggleFillViewport}
+          wsId={wsId}
+        />
+      </div>
+    );
+  }
 
-  /* ---------- micro-app pages: the embed view (0.10.0) ----------
-     Same shell as a note (crumbs + headline), but the body is the
-     registered app: a sandboxed iframe on its own origin, per the
-     design doc §4.5 contract (AppView). Never enters BlockNote edit
-     mode — the registration modal is the app page's "editor". */
+  /* ---------- micro-app pages ----------
+     No note headline and no breadcrumbs: the embed's own header strip is
+     the page header (title, Edit, Reload and the shared ⋯ menu). */
   if (!isNote) {
     return (
-      <div className="doc app-doc">
-        {crumbs}
-        {headline}
-        <AppView pageId={pageId} page={p} />
+      <div className={'doc app-doc' + (fillViewport ? ' app-fill' : '')}>
+        <AppView
+          pageId={pageId}
+          page={p}
+          fillViewport={fillViewport}
+          onToggleFill={toggleFillViewport}
+        />
       </div>
     );
   }
 
   /* ---------- EDIT MODE ----------
-     The POC's layout, kept exactly: title block (padded, byline bottom
-     border) directly above the full-bleed editor — the editor is a SIBLING
-     of .doc (not inside it) so .doc's 32px side padding never double-pads
-     the editor's own 32px content padding, and so no .doc content styles
-     can leak into the editor's document. The editor brings its own sticky
-     toolbar, its own scroll padding (160px bottom) and its own save chip. */
+     Confluence order: sticky formatting toolbar, then the editable page
+     title, then the document. pageHeader is rendered INSIDE LoomyEditor
+     between those two regions; the editor's content behavior is unchanged. */
   if (editing) {
     return (
-      <>
-        <div className="doc le-doc-edit">
-          {crumbs}
-          {headline}
-          {bodyEmpty && emptyHint}
-        </div>
-        <LoomyEditor
-          initialHtml={p.body || ''}
-          onChange={onEditorChange}
-          onPublish={onPublish}
-          onCancel={onCancelEdit}
-        />
-      </>
+      <LoomyEditor
+        pageId={pageId}
+        pageFont={pageFont}
+        onPageFontChange={changePageFont}
+        pageHeader={<div className="doc le-doc-edit">{headline}</div>}
+        initialHtml={p.body || ''}
+        onChange={onEditorChange}
+        onPublish={onPublish}
+        onCancel={onCancelEdit}
+      />
     );
   }
 
   /* ---------- VIEW MODE ---------- */
   return (
-    <div className="doc">
-      {crumbs}
+    <div className="doc" style={pageFontStyle}>
       {headline}
-      {bodyEmpty && emptyHint}
       <div
+        ref={bodyRef}
         className="doc-body"
         onClick={onBodyClick}
-        dangerouslySetInnerHTML={{ __html: decorateBody(p.body || '') }}
+        dangerouslySetInnerHTML={{ __html: decorateBody(p.body || '', `/w/${wsId}/${pageId}`) }}
       />
     </div>
   );
